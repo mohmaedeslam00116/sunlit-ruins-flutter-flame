@@ -183,7 +183,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
   }
 
   void _applyLevelMap(Map<String, dynamic> data, int index, {required bool resetTotalScore}) {
-    currentLevelIndex = index.clamp(0, 3);
+    currentLevelIndex = index.clamp(0, 3).toInt();
     level = data;
     worldWidth = data['world_width'] != null ? toDoubleVal(data['world_width']) : virtualW;
     cameraX = 0;

@@ -108,7 +108,7 @@ class ProceduralLevelGenerator {
     cursorX = 190;
 
     // Number of procedural chunks scales with stageNumber (5 -> 10 giant chunks!)
-    final int chunkCount = (5 + min(stageNumber ~/ 2, 4) + rng.nextInt(2)).clamp(5, 10);
+    final int chunkCount = (5 + min(stageNumber ~/ 2, 4) + rng.nextInt(2)).clamp(5, 10).toInt();
     final int midCheckpointIndex = chunkCount ~/ 2;
 
     for (var i = 0; i < chunkCount; i++) {
