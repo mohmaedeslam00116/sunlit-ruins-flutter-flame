@@ -1,0 +1,60 @@
+{
+  "id": "level_1",
+  "number": 1,
+  "name": "Sunlit Ruins",
+  "name_ar": "أطلال الشروق",
+  "background": "bg",
+  "spawn": { "x": 148, "y": 182 },
+  "solids": [
+    { "x": 0, "y": 100, "w": 84, "h": 170, "material": "dirt_grass" },
+    { "x": 0, "y": 134, "w": 56, "h": 82, "material": "stone_ruin" },
+    { "x": 0, "y": 212, "w": 278, "h": 58, "material": "dirt_grass" },
+    { "x": 196, "y": 98, "w": 72, "h": 52, "material": "dirt_grass" },
+    { "x": 294, "y": 54, "w": 52, "h": 26, "material": "dirt_grass" },
+    { "x": 388, "y": 212, "w": 92, "h": 58, "material": "dirt_grass" },
+    { "x": 356, "y": 116, "w": 124, "h": 96, "material": "stone_ruin_bg" },
+    { "x": 356, "y": 106, "w": 124, "h": 12, "material": "stone_ruin" },
+    { "x": 424, "y": 82, "w": 56, "h": 24, "material": "stone_ruin" },
+    { "x": 448, "y": 58, "w": 32, "h": 24, "material": "stone_ruin" }
+  ],
+  "one_way_platforms": [
+    { "x": 84, "y": 98, "w": 112, "h": 8, "type": "rope_bridge" },
+    { "x": 318, "y": 134, "w": 52, "h": 8, "type": "wood" },
+    { "x": 316, "y": 188, "w": 38, "h": 8, "type": "wood" }
+  ],
+  "ladders": [
+    { "x": 92, "y": 98, "w": 16, "h": 114 },
+    { "x": 390, "y": 106, "w": 16, "h": 106 }
+  ],
+  "hazards": [
+    { "x": 278, "y": 226, "w": 110, "h": 44, "type": "water_spikes" }
+  ],
+  "bridges": [
+    { "x": 84, "y": 74, "w": 112, "h": 40 }
+  ],
+  "torches": [
+    { "x": 376, "y": 170 }
+  ],
+  "door": { "x": 406, "y": 158, "w": 34, "h": 54 },
+  "chest": { "x": 440, "y": 64, "w": 24, "h": 18 },
+  "props": [
+    { "type": "crate", "x": 92, "y": 196, "w": 16, "h": 16 },
+    { "type": "crate", "x": 108, "y": 196, "w": 16, "h": 16 },
+    { "type": "crate", "x": 100, "y": 180, "w": 16, "h": 16 },
+    { "type": "barrel", "x": 446, "y": 194, "w": 16, "h": 18 }
+  ],
+  "enemies": [
+    { "type": "goblin", "x": 226, "y": 72, "patrol_min_x": 198, "patrol_max_x": 252 },
+    { "type": "goblin", "x": 228, "y": 184, "patrol_min_x": 188, "patrol_max_x": 260 },
+    { "type": "slime", "x": 256, "y": 196, "patrol_min_x": 216, "patrol_max_x": 262 },
+    { "type": "slime", "x": 334, "y": 118, "patrol_min_x": 318, "patrol_max_x": 356 }
+  ],
+  "coins": [
+    { "x": 344, "y": 108 },
+    { "x": 356, "y": 95 },
+    { "x": 370, "y": 83 },
+    { "x": 386, "y": 76 },
+    { "x": 402, "y": 76 },
+    { "x": 416, "y": 86 }
+  ]
+}
