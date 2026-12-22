@@ -1,0 +1,14 @@
+name: sunlit_ruins
+version: 1.0.0+1
+publish_to: none
+environment:
+  sdk: ^3.11.0
+dependencies:
+  flutter:
+    sdk: flutter
+  flame: 1.38.0
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/
+    - assets/data/

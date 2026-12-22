@@ -1,0 +1,69 @@
+{
+  "id": "level_01_sunlit_ruins",
+  "name": "Sunlit Ruins",
+  "name_ar": "أطلال الشروق",
+  "world_bounds": { "width": 480, "height": 270 },
+  "spawn": { "x": 168, "y": 178 },
+  "theme": {
+    "time_of_day": "golden_hour",
+    "parallax_layers": [
+      { "id": "sky_gradient", "scroll_x": 0.0, "type": "gradient", "colors": ["#93a1b1", "#f1c7a2"] },
+      { "id": "sun_and_clouds", "scroll_x": 0.05, "type": "sky_props" },
+      { "id": "far_mountains_castle", "scroll_x": 0.14, "type": "silhouette" },
+      { "id": "mid_mountains_tower", "scroll_x": 0.28, "type": "silhouette" },
+      { "id": "distant_ruins_pines", "scroll_x": 0.45, "type": "foliage_and_ruins" },
+      { "id": "gameplay_foreground", "scroll_x": 1.0, "type": "interactive_world" }
+    ]
+  },
+  "solids": [
+    { "id": "left_cliff_upper", "x": 0, "y": 100, "w": 84, "h": 170, "material": "dirt_grass" },
+    { "id": "left_stone_wall", "x": 0, "y": 134, "w": 56, "h": 82, "material": "stone_ruin" },
+    { "id": "lower_main_ground", "x": 0, "y": 212, "w": 278, "h": 58, "material": "dirt_grass" },
+    { "id": "center_cliff_pillar", "x": 196, "y": 98, "w": 72, "h": 52, "material": "dirt_grass" },
+    { "id": "floating_island", "x": 294, "y": 54, "w": 52, "h": 26, "material": "floating_dirt_grass" },
+    { "id": "right_ruin_lower", "x": 388, "y": 212, "w": 92, "h": 58, "material": "dirt_grass" },
+    { "id": "right_ruin_arch_base", "x": 356, "y": 116, "w": 124, "h": 96, "material": "stone_ruin_bg" },
+    { "id": "right_ruin_roof_ledge", "x": 356, "y": 106, "w": 124, "h": 12, "material": "stone_ruin" },
+    { "id": "right_ruin_stair_1", "x": 424, "y": 82, "w": 56, "h": 24, "material": "stone_ruin" },
+    { "id": "right_ruin_stair_2", "x": 448, "y": 58, "w": 32, "h": 24, "material": "stone_ruin" }
+  ],
+  "one_way_platforms": [
+    { "id": "rope_bridge", "x": 84, "y": 98, "w": 112, "h": 8, "type": "rope_bridge", "segments": 10 },
+    { "id": "wood_ledge_slime", "x": 318, "y": 134, "w": 52, "h": 8, "type": "wooden_plank" }
+  ],
+  "climbables": [
+    { "id": "right_ladder", "x": 408, "y": 212, "w": 18, "h": 58, "type": "wooden_ladder" }
+  ],
+  "hazards": [
+    { "id": "water_spike_pit", "x": 278, "y": 228, "w": 110, "h": 42, "type": "water_spikes", "damage": 1 }
+  ],
+  "props": [
+    { "id": "crate_1", "type": "crate", "x": 92, "y": 196, "w": 16, "h": 16 },
+    { "id": "crate_2", "type": "crate", "x": 108, "y": 196, "w": 16, "h": 16 },
+    { "id": "crate_3", "type": "crate", "x": 100, "y": 180, "w": 16, "h": 16 },
+    { "id": "barrel_1", "type": "barrel", "x": 438, "y": 194, "w": 16, "h": 18 },
+    { "id": "torch_1", "type": "torch", "x": 378, "y": 150 },
+    { "id": "archway_door", "type": "stone_archway", "x": 402, "y": 158, "w": 36, "h": 54 },
+    { "id": "treasure_chest", "type": "treasure_chest", "x": 440, "y": 88, "w": 24, "h": 18 }
+  ],
+  "enemies": [
+    { "id": "goblin_upper", "type": "goblin", "x": 230, "y": 72, "patrol_min_x": 200, "patrol_max_x": 258 },
+    { "id": "goblin_lower", "type": "goblin", "x": 232, "y": 184, "patrol_min_x": 192, "patrol_max_x": 266 },
+    { "id": "slime_lower", "type": "slime", "x": 274, "y": 196, "patrol_min_x": 240, "patrol_max_x": 272 },
+    { "id": "slime_ledge", "type": "slime", "x": 338, "y": 118, "patrol_min_x": 320, "patrol_max_x": 362 }
+  ],
+  "coins": [
+    { "x": 344, "y": 108 },
+    { "x": 356, "y": 95 },
+    { "x": 370, "y": 83 },
+    { "x": 386, "y": 76 },
+    { "x": 402, "y": 76 },
+    { "x": 416, "y": 86 }
+  ],
+  "objectives": [
+    "Defeat goblins & slimes protecting the ruins.",
+    "Follow the golden coin arc across the floating island or wooden ledge.",
+    "Open the glowing Treasure Chest perched on the eastern stone wall.",
+    "Enter the stone archway (or clear all enemies) to proceed to Level 2."
+  ]
+}
