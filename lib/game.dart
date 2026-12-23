@@ -284,8 +284,8 @@ class RuinsGame extends FlameGame with KeyboardEvents {
     settingsVersion.value++;
   }
 
-  double hp = 4;
-  double maxHp = 4;
+  double hp = 100;
+  double maxHp = 100;
   double st = 100;
   double maxSt = 100;
   double inv = 0;
@@ -712,7 +712,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
 
   void _completeLevel({required bool victory}) {
     int stars = 1;
-    if (hp >= maxHp - 1) stars++;
+    if (hp >= maxHp - 25) stars++;
     if (chestOpened || levelCoinsEarned >= 15) stars++;
     lastLevelStars = stars;
     final prev = stageStars[stageNumber] ?? 0;
