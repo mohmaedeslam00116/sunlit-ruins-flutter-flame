@@ -1450,6 +1450,15 @@ class RuinsGame extends FlameGame with KeyboardEvents {
       }
     }
 
+    // A buffered jump released before becoming legal must fire as a short hop.
+    // Keep this in the controller so keyboard and touch share identical behavior.
+    void cutReleasedBufferedJump() {
+      if (!held.contains('jump')) {
+        h.vy *= toDoubleVal(p['jump_cut_multiplier']);
+        jumpCutDone = true;
+      }
+    }
+
     // Jump / Ladder Jump / Wall Jump / Double Jump / Smooth Variable Cut
     if (climb) {
       final climbingUp = held.contains('up');
@@ -1459,6 +1468,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
         climb = false;
         ladderJumpIgnore = 0.18;
         h.vy = toDoubleVal(p['jump_velocity']) * 0.92;
+        cutReleasedBufferedJump();
         h.squashX = 0.80;
         h.squashY = 1.22;
         jumpBuf = 0;
@@ -1472,6 +1482,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
         h.vx = h.dir * toDoubleVal(p['move_speed']) * 1.18;
       }
       h.vy = toDoubleVal(p['jump_velocity']);
+      cutReleasedBufferedJump();
       h.squashX = 0.78;
       h.squashY = 1.24;
       jumpBuf = coyote = 0;
@@ -1493,6 +1504,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
       h.dir = kickDir;
       h.vx = kickDir * toDoubleVal(p['move_speed']) * 1.15;
       h.vy = toDoubleVal(p['jump_velocity']) * 0.96;
+      cutReleasedBufferedJump();
       h.squashX = 0.78;
       h.squashY = 1.24;
       wallLockTimer = 0.13;
@@ -1512,8 +1524,10 @@ class RuinsGame extends FlameGame with KeyboardEvents {
       );
       _haptic(light: true);
     } else if (pressed.contains('jump') && airJumpsLeft > 0 && !h.floor) {
-      // Crisp Double Jump
+      // Crisp Double Jump. Consume the edge so it cannot turn into a
+      // second wall/ground jump on the following frame.
       airJumpsLeft--;
+      jumpBuf = 0;
       h.vy = toDoubleVal(p['jump_velocity']) * 0.92;
       h.squashX = 0.80;
       h.squashY = 1.22;
