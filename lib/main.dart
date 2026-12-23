@@ -116,6 +116,8 @@ class _SunlitRuinsAppState extends State<SunlitRuinsApp> with WidgetsBindingObse
                           _ResultModal(game: game, isVictory: false),
                         if (phase == GamePhase.victory)
                           _ResultModal(game: game, isVictory: true),
+                        if (phase == GamePhase.rewardChoice)
+                          _RunRewardModal(game: game),
                         if (phase == GamePhase.gameOver)
                           _GameOverModal(game: game),
                       ],
@@ -185,15 +187,34 @@ class _PlayingHud extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 4),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: const Color(0x33E9534F),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0x66E9534F)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.lock_clock_rounded, color: _UiTheme.gold, size: 13),
+                        const SizedBox(width: 4),
+                        Text(
+                          '${game.runCoins}',
+                          style: const TextStyle(
+                            color: _UiTheme.gold,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 4),
                   _HudIconBtn(
                     icon: Icons.shield_outlined,
                     tooltip: 'البطل',
                     onTap: () => game.openCharacter(returnTo: GamePhase.paused),
-                  ),
-                  _HudIconBtn(
-                    icon: Icons.refresh_rounded,
-                    tooltip: 'إعادة',
-                    onTap: game.retryLevel,
                   ),
                   _HudIconBtn(
                     icon: Icons.pause_rounded,
@@ -1799,6 +1820,27 @@ class _PauseModal extends StatelessWidget {
       ),
       body: Column(
         children: [
+          if (game.runPerkStacks.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(
+                'تعزيزات الجولة: ${game.runPerkStacks.entries.map((e) => "${game.runRewardTitle(e.key)} ×${e.value}").join(" • ")}',
+                textDirection: TextDirection.rtl,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: _UiTheme.gold,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          const Text(
+            'مغادرة الجولة تنهيها وتفقدك العملات غير المؤمّنة.',
+            textDirection: TextDirection.rtl,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: _UiTheme.red, fontSize: 11),
+          ),
+          const SizedBox(height: 10),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -1852,19 +1894,6 @@ class _PauseModal extends StatelessWidget {
                 iconAsset: 'assets/images/eq_armor_paladin.png',
                 haptics: game.hapticsEnabled,
                 onTap: () => game.openCharacter(returnTo: GamePhase.paused),
-              ),
-              if (game.hasActiveCheckpoint)
-                _RpgButton(
-                  label: 'نقطة الحفظ',
-                  primary: false,
-                  haptics: game.hapticsEnabled,
-                  onTap: game.retryFromCheckpoint,
-                ),
-              _RpgButton(
-                label: 'إعادة',
-                primary: false,
-                haptics: game.hapticsEnabled,
-                onTap: game.retryLevel,
               ),
               _RpgButton(
                 label: 'القائمة',
@@ -1939,10 +1968,10 @@ class _ResultModal extends StatelessWidget {
             alignment: WrapAlignment.center,
             children: [
               _RpgButton(
-                label: isVictory ? 'واصل المغامرة ∞' : 'المرحلة التالية',
-                icon: Icons.arrow_forward_rounded,
+                label: 'اختر مكافأة الجولة',
+                icon: Icons.card_giftcard_rounded,
                 haptics: game.hapticsEnabled,
-                onTap: game.nextLevel,
+                onTap: game.openRewardChoice,
               ),
               _RpgButton(
                 label: 'لوحة البطل',
@@ -1959,6 +1988,90 @@ class _ResultModal extends StatelessWidget {
                 onTap: () => game.openShop(returnTo: returnPhase),
               ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RunRewardModal extends StatelessWidget {
+  const _RunRewardModal({required this.game});
+  final RuinsGame game;
+
+  @override
+  Widget build(BuildContext context) {
+    return _GlassModal(
+      title: 'اختر مكافأة للجولة',
+      maxWidth: 680,
+      onBack: game.closeRewardChoice,
+      trailing: _ResourcePill(
+        value: 'المرحلة ${game.stageNumber + 1}',
+        iconData: Icons.flag_rounded,
+      ),
+      body: Column(
+        children: [
+          const Text(
+            'اختر تعزيزاً واحداً. ستبقى قوته حتى تموت أو تنهي الجولة.',
+            textDirection: TextDirection.rtl,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: _UiTheme.muted, fontSize: 12),
+          ),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            alignment: WrapAlignment.center,
+            children: game.pendingRunRewards.map((id) {
+              return Container(
+                width: 190,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: _UiTheme.card,
+                  borderRadius: BorderRadius.circular(13),
+                  border: Border.all(color: _UiTheme.lineStrong),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.auto_awesome_rounded,
+                      color: _UiTheme.gold,
+                      size: 28,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      game.runRewardTitle(id),
+                      textDirection: TextDirection.rtl,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: _UiTheme.gold,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 14,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      game.runRewardDescription(id),
+                      textDirection: TextDirection.rtl,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: _UiTheme.cream,
+                        fontSize: 11,
+                        height: 1.3,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    _RpgButton(
+                      label: 'اختيار',
+                      compact: true,
+                      haptics: game.hapticsEnabled,
+                      onTap: () => game.chooseRunReward(id),
+                    ),
+                  ],
+                ),
+              );
+            }).toList(),
           ),
         ],
       ),
@@ -1984,15 +2097,31 @@ class _GameOverModal extends StatelessWidget {
             alignment: WrapAlignment.center,
             children: [
               _ResourcePill(
-                value: 'العملات: ${game.score}',
-                iconAsset: 'assets/images/ui_icon_coin.png',
+                value: 'وصلت إلى المرحلة: ${game.stageNumber}',
+                iconData: Icons.flag_rounded,
               ),
               _ResourcePill(
-                value: 'القتلى: ${game.levelKills}',
+                value: 'النقاط: ${game.score}',
+                iconData: Icons.emoji_events_rounded,
+              ),
+              _ResourcePill(
+                value: 'العملات المفقودة: ${game.runCoins}',
+                iconAsset: 'assets/images/ui_icon_coin.png',
+                accent: _UiTheme.red,
+              ),
+              _ResourcePill(
+                value: 'قتلى الجولة: ${game.runKills}',
                 iconData: Icons.flash_on_rounded,
                 accent: _UiTheme.red,
               ),
             ],
+          ),
+          const SizedBox(height: 16),
+          const Text(
+            'انتهت الجولة. العملات غير المؤمّنة والمكافآت المؤقتة ضاعت.',
+            textDirection: TextDirection.rtl,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: _UiTheme.muted, fontSize: 12),
           ),
           const SizedBox(height: 16),
           Wrap(
@@ -2000,17 +2129,10 @@ class _GameOverModal extends StatelessWidget {
             runSpacing: 8,
             alignment: WrapAlignment.center,
             children: [
-              if (game.hasActiveCheckpoint)
-                _RpgButton(
-                  label: 'نقطة الحفظ',
-                  haptics: game.hapticsEnabled,
-                  onTap: game.retryFromCheckpoint,
-                ),
               _RpgButton(
-                label: 'حاول مجدداً',
-                primary: !game.hasActiveCheckpoint,
+                label: 'ابدأ جولة جديدة',
                 haptics: game.hapticsEnabled,
-                onTap: game.retryLevel,
+                onTap: () => game.startNewGame(),
               ),
               _RpgButton(
                 label: 'القائمة',

@@ -28,6 +28,29 @@ class RuinsGame extends FlameGame with KeyboardEvents {
   static const double virtualW = 480;
   static const double virtualH = 270;
 
+  static const Map<String, Map<String, String>> _runRewardCatalog = {
+    'ember_edge': {
+      'title': 'نصل اللهب',
+      'description': 'يزيد ضرر هجماتك 18% طوال الجولة.',
+    },
+    'titan_heart': {
+      'title': 'قلب العملاق',
+      'description': 'يزيد أقصى صحة 25 نقطة ويعالجك بالمقدار نفسه.',
+    },
+    'wind_soles': {
+      'title': 'خف الرياح',
+      'description': 'يقلل انتظار الاندفاع بمقدار 0.05 ثانية.',
+    },
+    'warding_rune': {
+      'title': 'رون الحماية',
+      'description': 'يقلل الضرر الذي تتلقاه 10%.',
+    },
+    'swift_blood': {
+      'title': 'دماء خاطفة',
+      'description': 'يزيد سرعة الحركة 12 نقطة.',
+    },
+  };
+
   late Map<String, dynamic> c;
   late Map<String, dynamic> level;
 
@@ -96,6 +119,16 @@ class RuinsGame extends FlameGame with KeyboardEvents {
 
   // v8.0 RPG Upgrade Shop & Achievements Progression
   int bankCoins = 0;
+  int runCoins = 0;
+  int runKills = 0;
+  final pendingRunRewards = <String>[];
+  final Map<String, int> runPerkStacks = {};
+  double runAttackBonus = 0;
+  double runDamageReduction = 0;
+  double runDashCooldownBonus = 0;
+  double runSpeedBonus = 0;
+  int runMaxHpBonus = 0;
+  GamePhase _rewardReturnPhase = GamePhase.levelClear;
   int totalKills = 0;
   int totalCoinsLifetime = 0;
   int bossesDefeated = 0;
@@ -188,7 +221,8 @@ class RuinsGame extends FlameGame with KeyboardEvents {
                   : 4.0)
               .round() * 25) +
       (vitalityLevel - 1) * 20 +
-      gearHpBonus * 20;
+      gearHpBonus * 20 +
+      runMaxHpBonus;
 
   int get totalMaxStamina =>
       ((c['player'] != null
@@ -203,7 +237,8 @@ class RuinsGame extends FlameGame with KeyboardEvents {
                   ? toDoubleVal(c['player']['move_speed'])
                   : 152.0) +
               (agilityLevel - 1) * 18.0 +
-              gearSpeedBonus)
+              gearSpeedBonus +
+              runSpeedBonus)
           .round();
 
   int get totalMagnetRange =>
@@ -214,7 +249,11 @@ class RuinsGame extends FlameGame with KeyboardEvents {
     final base = c['player'] != null && c['player']['dash'] != null
         ? toDoubleVal(c['player']['dash']['cooldown_sec'])
         : 0.30;
-    return max(0.12, (base - (agilityLevel - 1) * 0.06) * (1.0 - gearDashCdReduction));
+    return max(
+      0.12,
+      (base - (agilityLevel - 1) * 0.06 - runDashCooldownBonus) *
+          (1.0 - gearDashCdReduction),
+    );
   }
 
   /// Exports all player progression, gear, achievements, and settings as versioned JSON.
@@ -388,50 +427,18 @@ class RuinsGame extends FlameGame with KeyboardEvents {
   }
 
   void startNewGame({int levelIndex = 0, int? customSeed}) {
-    runSeed = customSeed;
+    runSeed = customSeed ?? DateTime.now().millisecondsSinceEpoch % 999999999;
+    runCoins = 0;
+    runKills = 0;
+    pendingRunRewards.clear();
+    runPerkStacks.clear();
+    runAttackBonus = 0;
+    runDamageReduction = 0;
+    runDashCooldownBonus = 0;
+    runSpeedBonus = 0;
+    runMaxHpBonus = 0;
     stageNumber = levelIndex + 1;
     _loadProceduralOrStage(stageNumber, resetTotalScore: true);
-    phase = GamePhase.playing;
-  }
-
-  void retryLevel() {
-    score = levelStartScore;
-    _loadProceduralOrStage(stageNumber, resetTotalScore: false);
-    phase = GamePhase.playing;
-  }
-
-  void retryFromCheckpoint() {
-    final cp = activeCheckpointSpawn;
-    if (cp == null) {
-      retryLevel();
-      return;
-    }
-    hp = maxHp;
-    st = maxSt;
-    inv = 1.2;
-    atk = dash = dashCool = coyote = jumpBuf = hitStop = trauma = 0;
-    hurtFlash = 0;
-    comboCount = 0;
-    comboStreakTimer = 0;
-    climb = false;
-    dashBuf = 0;
-    wallLockTimer = 0;
-    ladderJumpIgnore = 0;
-    wallDir = 0;
-    wallSliding = false;
-    jumpCutDone = false;
-    airJumpsLeft = 1;
-    safeSpawn = cp;
-    hero.place(cp.dx, cp.dy);
-    hero.vx = 0;
-    hero.vy = 0;
-    hero.squashX = 1.0;
-    hero.squashY = 1.0;
-    shockwaves.clear();
-    held.clear();
-    pressed.clear();
-    _burst(x: cp.dx + 7, y: cp.dy + 14, count: 16, color: const Color(0xFF90E8E7), speed: 80);
-    _floatText('عدت لنقطة الحفظ!', cp.dx + 7, cp.dy - 10, const Color(0xFF90E8E7), size: 10);
     phase = GamePhase.playing;
   }
 
@@ -440,6 +447,58 @@ class RuinsGame extends FlameGame with KeyboardEvents {
     if (stageNumber > highestStage) highestStage = stageNumber;
     _loadProceduralOrStage(stageNumber, resetTotalScore: false);
     phase = GamePhase.playing;
+  }
+
+  String runRewardTitle(String id) =>
+      _runRewardCatalog[id]?['title'] ?? 'مكافأة مجهولة';
+
+  String runRewardDescription(String id) =>
+      _runRewardCatalog[id]?['description'] ?? '';
+
+  void openRewardChoice() {
+    if (pendingRunRewards.isEmpty) return;
+    _rewardReturnPhase = phase;
+    phase = GamePhase.rewardChoice;
+  }
+
+  void closeRewardChoice() {
+    phase = _rewardReturnPhase;
+  }
+
+  void chooseRunReward(String id) {
+    if (!pendingRunRewards.contains(id)) return;
+    runPerkStacks[id] = (runPerkStacks[id] ?? 0) + 1;
+    switch (id) {
+      case 'ember_edge':
+        runAttackBonus += 0.18;
+        break;
+      case 'titan_heart':
+        runMaxHpBonus += 25;
+        _recomputeVitals(healDelta: true);
+        break;
+      case 'wind_soles':
+        runDashCooldownBonus = min(0.30, runDashCooldownBonus + 0.05);
+        break;
+      case 'warding_rune':
+        runDamageReduction = min(0.40, runDamageReduction + 0.10);
+        break;
+      case 'swift_blood':
+        runSpeedBonus += 12;
+        break;
+      default:
+        return;
+    }
+    pendingRunRewards.clear();
+    settingsVersion.value++;
+    nextLevel();
+  }
+
+  void _rollRunRewards() {
+    final options = _runRewardCatalog.keys.toList()
+      ..shuffle(Random((runSeed ?? 0) ^ (stageNumber * 7919)));
+    pendingRunRewards
+      ..clear()
+      ..addAll(options.take(3));
   }
 
   void _loadProceduralOrStage(int stg, {required bool resetTotalScore}) {
@@ -461,6 +520,16 @@ class RuinsGame extends FlameGame with KeyboardEvents {
   void goToTitle() {
     analogX = null;
     held.clear();
+    runCoins = 0;
+    runKills = 0;
+    pendingRunRewards.clear();
+    runPerkStacks.clear();
+    runAttackBonus = 0;
+    runDamageReduction = 0;
+    runDashCooldownBonus = 0;
+    runSpeedBonus = 0;
+    runMaxHpBonus = 0;
+    runSeed = null;
     _loadLevel(0, resetTotalScore: true);
     phase = GamePhase.title;
   }
@@ -549,7 +618,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
 
     final p = c['player'];
     maxHp = toDoubleVal(p['max_health_hearts']) * 25 +
-        (vitalityLevel - 1) * 20 + gearHpBonus * 20;
+        (vitalityLevel - 1) * 20 + gearHpBonus * 20 + runMaxHpBonus;
     hp = maxHp;
     maxSt = toDoubleVal(p['max_stamina']) + (staminaLevel - 1) * 25.0 + gearStaminaBonus;
     st = maxSt;
@@ -727,6 +796,10 @@ class RuinsGame extends FlameGame with KeyboardEvents {
     }
     if (stageNumber >= 1) _unlockAchievement('stage1');
     _haptic(heavy: true);
+    // Secure unbanked currency only after reaching the stage exit.
+    bankCoins += runCoins;
+    runCoins = 0;
+    _rollRunRewards();
     phase = victory ? GamePhase.victory : GamePhase.levelClear;
     unawaited(saveProgress());
   }
@@ -757,7 +830,8 @@ class RuinsGame extends FlameGame with KeyboardEvents {
   void _recomputeVitals({bool healDelta = false}) {
     final prevMaxHp = maxHp;
     final prevMaxSt = maxSt;
-    maxHp = 100.0 + (vitalityLevel - 1) * 20 + gearHpBonus * 20;
+    maxHp = 100.0 + (vitalityLevel - 1) * 20 +
+        gearHpBonus * 20 + runMaxHpBonus;
     maxSt = 100.0 + (staminaLevel - 1) * 25.0 + gearStaminaBonus;
     if (healDelta && maxHp > prevMaxHp) {
       hp = min(maxHp, hp + (maxHp - prevMaxHp));
@@ -852,7 +926,8 @@ class RuinsGame extends FlameGame with KeyboardEvents {
     } else if (id == 'vitality' && vitalityLevel < 4 && bankCoins >= vitalityCost) {
       cost = vitalityCost;
       vitalityLevel++;
-      maxHp = 100.0 + (vitalityLevel - 1) * 20 + gearHpBonus * 20;
+      maxHp = 100.0 + (vitalityLevel - 1) * 20 +
+        gearHpBonus * 20 + runMaxHpBonus;
       hp = maxHp;
       bought = true;
     } else if (id == 'stamina' && staminaLevel < 4 && bankCoins >= staminaCost) {
@@ -968,7 +1043,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
     Color color = const Color(0xFFFAD158),
   }) {
     score += pts;
-    bankCoins += pts;
+    runCoins += pts;
     totalCoinsLifetime += pts;
     levelCoinsEarned += pts;
     if (score > bestScore) bestScore = score;
@@ -1059,7 +1134,9 @@ class RuinsGame extends FlameGame with KeyboardEvents {
     final p = c['player'];
     final k = p['knockback_velocity'];
     final runDamageScale = 1.0 + min(0.6, currentLevelIndex * 0.05);
-    hp = max(0, hp - (damage * runDamageScale).round());
+    final effectiveDamage =
+        (damage * runDamageScale * (1.0 - runDamageReduction)).round();
+    hp = max(0, hp - effectiveDamage);
     inv = toDoubleVal(p['invulnerability_sec']);
     hero.vx = toDoubleVal(k['x']) * (hero.r.center.dx >= fromX ? 1 : -1);
     hero.vy = toDoubleVal(k['y']);
@@ -1081,6 +1158,8 @@ class RuinsGame extends FlameGame with KeyboardEvents {
     _haptic(heavy: true);
     if (hp <= 0) {
       phase = GamePhase.gameOver;
+      // Persist profile statistics, but never serialize the active run.
+      unawaited(saveProgress());
     }
   }
 
@@ -1405,7 +1484,11 @@ class RuinsGame extends FlameGame with KeyboardEvents {
     }
 
     // Horizontal acceleration with snappy turnaround braking & crisp ground stop
-    final targetVx = xInput * (toDoubleVal(p['move_speed']) + (agilityLevel - 1) * 18.0 + gearSpeedBonus);
+    final targetVx = xInput *
+        (toDoubleVal(p['move_speed']) +
+            (agilityLevel - 1) * 18.0 +
+            gearSpeedBonus +
+            runSpeedBonus);
     final reversing =
         xInput.abs() > 0.05 && h.vx.abs() > 12 && (xInput * h.vx < 0);
     double baseAccel = toDoubleVal(h.floor ? p['accel_ground'] : p['accel_air']);
@@ -1488,7 +1571,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
       // Ground / Coyote Jump (also cancels dash cleanly with momentum!)
       if (dash > 0) {
         dash = 0;
-        h.vx = h.dir * toDoubleVal(p['move_speed']) * 1.18;
+        h.vx = h.dir * (toDoubleVal(p['move_speed']) + runSpeedBonus) * 1.18;
       }
       h.vy = toDoubleVal(p['jump_velocity']);
       cutReleasedBufferedJump();
@@ -1565,7 +1648,13 @@ class RuinsGame extends FlameGame with KeyboardEvents {
         st >= toDoubleVal(d['stamina_cost'])) {
       st -= toDoubleVal(d['stamina_cost']);
       dash = toDoubleVal(d['duration_sec']);
-      dashCool = max(0.12, (toDoubleVal(d['cooldown_sec']) - (agilityLevel - 1) * 0.06) * (1.0 - gearDashCdReduction));
+      dashCool = max(
+        0.12,
+        (toDoubleVal(d['cooldown_sec']) -
+                (agilityLevel - 1) * 0.06 -
+                runDashCooldownBonus) *
+            (1.0 - gearDashCdReduction),
+      );
       dashBuf = 0;
       h.squashX = 1.28;
       h.squashY = 0.76;
@@ -1600,7 +1689,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
       }
       // Smooth blend back when dash finishes
       if (dash - dt <= 0) {
-        h.vx = h.dir * toDoubleVal(p['move_speed']) * 1.12;
+        h.vx = h.dir * (toDoubleVal(p['move_speed']) + runSpeedBonus) * 1.12;
       }
     }
 
@@ -1768,7 +1857,8 @@ class RuinsGame extends FlameGame with KeyboardEvents {
       // Hero hits enemy
       if (slashing && hitBox.overlaps(f.r) && _hitThisSwing.add(f)) {
         final swordBonus = (swordLevel - 1) ~/ 2 + (heroLevel - 1) ~/ 2 + gearAtkBonus + ((swordLevel == 5 && isFinisher) ? 1 : 0);
-        final dmg = (isFinisher ? 45 : 25) + swordBonus * 12;
+        final baseDamage = (isFinisher ? 45 : 25) + swordBonus * 12;
+        final dmg = (baseDamage * (1.0 + runAttackBonus)).round();
         f.hp -= dmg;
         comboCount++;
         if (comboCount > maxComboThisLevel) maxComboThisLevel = comboCount;
@@ -1813,6 +1903,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
           f.deadTimer = 0.001;
           levelKills++;
           totalKills++;
+          runKills++;
           gainXp(f.isBoss ? 80 : ((f.isKnight || f.isSkeleton) ? 25 : 15));
           if (totalKills >= 15) _unlockAchievement('slayer');
           if (f.isBoss) {
@@ -1894,7 +1985,8 @@ class RuinsGame extends FlameGame with KeyboardEvents {
       } else if (proj.fromHero) {
         for (final f in foes) {
           if (f.isAlive && proj.rect.overlaps(f.r)) {
-            f.hp -= f.isBoss ? 30 : 35;
+            final reflectedDamage = f.isBoss ? 30 : 35;
+            f.hp -= (reflectedDamage * (1.0 + runAttackBonus)).round();
             proj.life = 0;
             f.hurtTimer = 0.25;
             _burst(x: proj.x, y: proj.y, count: 10, color: const Color(0xFFFAD158), speed: 95);
@@ -1903,6 +1995,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
               f.deadTimer = 0.001;
               levelKills++;
               totalKills++;
+              runKills++;
               gainXp(f.isBoss ? 80 : ((f.isKnight || f.isSkeleton) ? 25 : 15));
               if (totalKills >= 15) _unlockAchievement('slayer');
               if (f.isBoss) {
