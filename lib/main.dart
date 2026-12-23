@@ -1824,7 +1824,7 @@ class _PauseModal extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: Text(
-                'تعزيزات الجولة: ${game.runPerkStacks.entries.map((e) => '${game.runRewardTitle(e.key)} ×${e.value}').join(' • ')}',
+                'تعزيزات الجولة: ${game.runPerkStacks.entries.map((e) => "${game.runRewardTitle(e.key)} ×${e.value}").join(" • ")}',
                 textDirection: TextDirection.rtl,
                 textAlign: TextAlign.center,
                 style: const TextStyle(
