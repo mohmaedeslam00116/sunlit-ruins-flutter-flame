@@ -37,4 +37,14 @@ void main() {
     await preferences.setString('sunlit_ruins.save.v1.bak', 'also-invalid');
     expect(await SaveStore.load(), isNull);
   });
+  test('does not restore an older backup over a future-version primary', () async {
+    final preferences = await SharedPreferences.getInstance();
+    final older = snapshot(120).toJsonString();
+    await preferences.setString('sunlit_ruins.save.v1.bak', older);
+    const future = '{"version": 2, "bankCoins": 900}';
+    await preferences.setString('sunlit_ruins.save.v1', future);
+
+    expect(await SaveStore.load(), isNull);
+    expect(preferences.getString('sunlit_ruins.save.v1'), future);
+  });
 }
