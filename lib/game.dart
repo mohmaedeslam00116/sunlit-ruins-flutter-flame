@@ -366,9 +366,14 @@ class RuinsGame extends FlameGame with KeyboardEvents {
         as Map<String, dynamic>;
     _loadLevel(0, resetTotalScore: true);
     phase = GamePhase.title;
+    try {
+      final saved = await SaveStore.load();
+      if (saved != null) applySave(saved);
+    } catch (error, stackTrace) {
+      debugPrint('Sunlit Ruins: could not load saved progress: $error');
+      debugPrintStack(stackTrace: stackTrace);
+    }
     booted = true;
-    final saved = await SaveStore.load();
-    if (saved != null) applySave(saved);
   }
 
   void startNewGame({int levelIndex = 0, int? customSeed}) {
