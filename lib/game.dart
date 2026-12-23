@@ -218,8 +218,9 @@ class RuinsGame extends FlameGame with KeyboardEvents {
   int get totalMaxHp =>
       ((c['player'] != null
                   ? toDoubleVal(c['player']['max_health_hearts'])
-                  : 4.0)
-              * 25) +
+                  : 4.0) *
+              25)
+          .round() +
       (vitalityLevel - 1) * 20 +
       gearHpBonus * 20 +
       runMaxHpBonus;
