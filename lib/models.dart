@@ -224,20 +224,24 @@ class Foe extends Body {
     int? hpOverride,
   })  : maxHp = hpOverride ??
             (kind == FoeKind.boss
-                ? 12
+                ? 240
                 : (kind == FoeKind.knight
-                    ? 6
-                    : (kind == FoeKind.goblin
-                        ? 3
-                        : (kind == FoeKind.skeleton ? 3 : 2)))),
+                    ? 100
+                    : (kind == FoeKind.skeleton
+                        ? 55
+                        : (kind == FoeKind.goblin
+                            ? 45
+                            : (kind == FoeKind.bat ? 30 : 35))))),
         hp = hpOverride ??
             (kind == FoeKind.boss
-                ? 12
+                ? 240
                 : (kind == FoeKind.knight
-                    ? 6
-                    : (kind == FoeKind.goblin
-                        ? 3
-                        : (kind == FoeKind.skeleton ? 3 : 2)))),
+                    ? 100
+                    : (kind == FoeKind.skeleton
+                        ? 55
+                        : (kind == FoeKind.goblin
+                            ? 45
+                            : (kind == FoeKind.bat ? 30 : 35)))),
         baseY = y,
         super(
           x,
