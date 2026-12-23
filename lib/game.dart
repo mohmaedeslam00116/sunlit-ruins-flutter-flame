@@ -592,6 +592,9 @@ class RuinsGame extends FlameGame with KeyboardEvents {
           hpOverride: e['hp'] != null
               ? toIntVal(e['hp'])
               : (e['type'] == 'boss' ? levelBossHp : null),
+          hpScale: e['type'] == 'boss'
+              ? 1.0
+              : (1.0 + min(0.75, index * 0.08)),
         )..phaseOffset = _rng.nextDouble() * pi * 2,
     ];
 
@@ -1055,7 +1058,8 @@ class RuinsGame extends FlameGame with KeyboardEvents {
     if (inv > 0 && !hazardHit) return;
     final p = c['player'];
     final k = p['knockback_velocity'];
-    hp = max(0, hp - damage);
+    final runDamageScale = 1.0 + min(0.6, currentLevelIndex * 0.05);
+    hp = max(0, hp - (damage * runDamageScale).round());
     inv = toDoubleVal(p['invulnerability_sec']);
     hero.vx = toDoubleVal(k['x']) * (hero.r.center.dx >= fromX ? 1 : -1);
     hero.vy = toDoubleVal(k['y']);
