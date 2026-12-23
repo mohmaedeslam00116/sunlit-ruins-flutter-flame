@@ -13,6 +13,16 @@ jobs:
         with:
           channel: stable
           flutter-version: 3.47.0
+          cache: true
+          cache-key: 'flutter-:os:-:channel:-:version:-:arch:-:hash:'
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('pubspec.yaml', '.github/workflows/build.yml') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
       - name: Generate Android project
         run: |
           flutter create --platforms=android --org com.example --project-name sunlit_ruins .
@@ -59,7 +69,14 @@ jobs:
             } >> "$GITHUB_ENV"
           fi
       - run: flutter pub get
-      - run: flutter build apk --release --build-number="$GITHUB_RUN_NUMBER"
+      - name: Build APK (with retry on transient Maven 429)
+        run: |
+          for i in 1 2 3; do
+            flutter build apk --release --build-number="$GITHUB_RUN_NUMBER" && break
+            if [ "$i" -eq 3 ]; then exit 1; fi
+            echo "Build attempt $i failed (possible Maven 429 rate limit), retrying in 20s..."
+            sleep 20
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: sunlit-ruins-apk
