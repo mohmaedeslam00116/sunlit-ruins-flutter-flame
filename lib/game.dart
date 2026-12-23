@@ -1933,7 +1933,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
           f.deadTimer = 0.001;
           levelKills++;
           totalKills++;
-        runKills++;
+          runKills++;
           gainXp(f.isBoss ? 80 : ((f.isKnight || f.isSkeleton) ? 25 : 15));
           if (totalKills >= 15) _unlockAchievement('slayer');
           if (f.isBoss) {
@@ -2024,7 +2024,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
               f.deadTimer = 0.001;
               levelKills++;
               totalKills++;
-        runKills++;
+          runKills++;
               gainXp(f.isBoss ? 80 : ((f.isKnight || f.isSkeleton) ? 25 : 15));
               if (totalKills >= 15) _unlockAchievement('slayer');
               if (f.isBoss) {
