@@ -1,6 +1,6 @@
 name: sunlit_ruins
 description: Sunlit Ruins - 2D pixel-art side-scrolling action platformer.
-version: 10.2.2+23
+version: 10.2.3+24
 publish_to: none
 
 environment:
