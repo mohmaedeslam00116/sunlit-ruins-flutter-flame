@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'save_data.dart';
@@ -25,12 +27,25 @@ class SaveStore {
     }
   }
 
+  static bool _isFromFutureVersion(String raw) {
+    try {
+      final decoded = jsonDecode(raw);
+      return decoded is Map &&
+          decoded['version'] is num &&
+          (decoded['version'] as num).toInt() > SaveData.currentVersion;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<SaveData?> load() async {
     final preferences = await SharedPreferences.getInstance();
     final primaryRaw = preferences.getString(_primaryKey);
     if (primaryRaw != null) {
       final primary = SaveData.tryParse(primaryRaw);
       if (primary != null) return primary;
+      // Never roll back a save written by a newer app version to an older backup.
+      if (_isFromFutureVersion(primaryRaw)) return null;
     }
 
     final backupRaw = preferences.getString(_backupKey);
