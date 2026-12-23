@@ -222,22 +222,9 @@ class Foe extends Body {
     this.minX,
     this.maxX, {
     int? hpOverride,
-  })  : maxHp = hpOverride ??
-            (kind == FoeKind.boss
-                ? 12
-                : (kind == FoeKind.knight
-                    ? 6
-                    : (kind == FoeKind.goblin
-                        ? 3
-                        : (kind == FoeKind.skeleton ? 3 : 2)))),
-        hp = hpOverride ??
-            (kind == FoeKind.boss
-                ? 12
-                : (kind == FoeKind.knight
-                    ? 6
-                    : (kind == FoeKind.goblin
-                        ? 3
-                        : (kind == FoeKind.skeleton ? 3 : 2)))),
+    double hpScale = 1.0,
+  })  : maxHp = ((hpOverride ?? _defaultHp(kind)) * hpScale).round(),
+        hp = ((hpOverride ?? _defaultHp(kind)) * hpScale).round(),
         baseY = y,
         super(
           x,
@@ -258,6 +245,15 @@ class Foe extends Body {
                       : (kind == FoeKind.goblin ? 26 : 14))),
         );
 
+  static int _defaultHp(FoeKind kind) {
+    if (kind == FoeKind.boss) return 240;
+    if (kind == FoeKind.knight) return 100;
+    if (kind == FoeKind.skeleton) return 55;
+    if (kind == FoeKind.goblin) return 45;
+    if (kind == FoeKind.bat) return 30;
+    return 35;
+  }
+
   final FoeKind kind;
   final double minX, maxX;
   final double baseY;
@@ -269,6 +265,11 @@ class Foe extends Body {
   double deadTimer = 0;
   double hopTimer = 0.6;
   double attackCooldown = 0.9;
+  // Goblin perception is sampled at 8 Hz; alert memory prevents instant forgetfulness.
+  double perceptionTimer = 0;
+  double alertTimer = 0;
+  double lastKnownX = 0;
+  bool canSeeHero = false;
   bool hitDealt = false;
   int bossPattern = 0;
   double phaseOffset = 0;

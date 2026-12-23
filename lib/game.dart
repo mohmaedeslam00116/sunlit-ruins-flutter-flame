@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'dart:ui';
@@ -20,6 +21,7 @@ import 'package:flutter/widgets.dart' show KeyEventResult;
 import 'level_generator.dart';
 import 'models.dart';
 import 'save_data.dart';
+import 'save_store.dart';
 
 class RuinsGame extends FlameGame with KeyboardEvents {
   static const int totalLevels = 4;
@@ -184,9 +186,9 @@ class RuinsGame extends FlameGame with KeyboardEvents {
       ((c['player'] != null
                   ? toDoubleVal(c['player']['max_health_hearts'])
                   : 4.0)
-              .round()) +
-      (vitalityLevel - 1) +
-      gearHpBonus;
+              .round() * 25) +
+      (vitalityLevel - 1) * 20 +
+      gearHpBonus * 20;
 
   int get totalMaxStamina =>
       ((c['player'] != null
@@ -282,8 +284,8 @@ class RuinsGame extends FlameGame with KeyboardEvents {
     settingsVersion.value++;
   }
 
-  double hp = 4;
-  double maxHp = 4;
+  double hp = 100;
+  double maxHp = 100;
   double st = 100;
   double maxSt = 100;
   double inv = 0;
@@ -332,8 +334,34 @@ class RuinsGame extends FlameGame with KeyboardEvents {
   final _rng = Random();
   final _paint = Paint()..filterQuality = FilterQuality.high;
   final _fxPaint = Paint(); // reusable paint to reduce per-frame GC allocations
+  Future<void> _saveQueue = Future<void>.value();
+  Timer? _saveDebounce;
 
   int getStarsForStage(int stage) => stageStars[stage] ?? 0;
+
+  /// Persists snapshots in order so stale asynchronous writes cannot win.
+  void scheduleSave() {
+    if (!booted) return;
+    _saveDebounce?.cancel();
+    _saveDebounce = Timer(const Duration(milliseconds: 700), () {
+      unawaited(saveProgress());
+    });
+  }
+
+  Future<void> saveProgress() {
+    _saveDebounce?.cancel();
+    _saveDebounce = null;
+    if (!booted) return Future<void>.value();
+    _saveQueue = _saveQueue.then((_) async {
+      try {
+        await SaveStore.save(captureSave());
+      } catch (error, stackTrace) {
+        debugPrint('Sunlit Ruins: failed to save progress: $error');
+        debugPrintStack(stackTrace: stackTrace);
+      }
+    });
+    return _saveQueue;
+  }
 
   void press(String action) {
     held.add(action);
@@ -349,6 +377,13 @@ class RuinsGame extends FlameGame with KeyboardEvents {
         as Map<String, dynamic>;
     _loadLevel(0, resetTotalScore: true);
     phase = GamePhase.title;
+    try {
+      final saved = await SaveStore.load();
+      if (saved != null) applySave(saved);
+    } catch (error, stackTrace) {
+      debugPrint('Sunlit Ruins: could not load saved progress: $error');
+      debugPrintStack(stackTrace: stackTrace);
+    }
     booted = true;
   }
 
@@ -513,7 +548,8 @@ class RuinsGame extends FlameGame with KeyboardEvents {
     hero = Body(safeSpawn.dx, safeSpawn.dy, 14, 28);
 
     final p = c['player'];
-    maxHp = toDoubleVal(p['max_health_hearts']) + (vitalityLevel - 1) + gearHpBonus;
+    maxHp = toDoubleVal(p['max_health_hearts']) * 25 +
+        (vitalityLevel - 1) * 20 + gearHpBonus * 20;
     hp = maxHp;
     maxSt = toDoubleVal(p['max_stamina']) + (staminaLevel - 1) * 25.0 + gearStaminaBonus;
     st = maxSt;
@@ -556,6 +592,9 @@ class RuinsGame extends FlameGame with KeyboardEvents {
           hpOverride: e['hp'] != null
               ? toIntVal(e['hp'])
               : (e['type'] == 'boss' ? levelBossHp : null),
+          hpScale: e['type'] == 'boss'
+              ? 1.0
+              : (1.0 + min(0.75, index * 0.08)),
         )..phaseOffset = _rng.nextDouble() * pi * 2,
     ];
 
@@ -676,7 +715,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
 
   void _completeLevel({required bool victory}) {
     int stars = 1;
-    if (hp >= maxHp - 1) stars++;
+    if (hp >= maxHp - 25) stars++;
     if (chestOpened || levelCoinsEarned >= 15) stars++;
     lastLevelStars = stars;
     final prev = stageStars[stageNumber] ?? 0;
@@ -689,17 +728,20 @@ class RuinsGame extends FlameGame with KeyboardEvents {
     if (stageNumber >= 1) _unlockAchievement('stage1');
     _haptic(heavy: true);
     phase = victory ? GamePhase.victory : GamePhase.levelClear;
+    unawaited(saveProgress());
   }
 
   void toggleHaptics() {
     hapticsEnabled = !hapticsEnabled;
     settingsVersion.value++;
+    unawaited(saveProgress());
   }
 
   void toggleReduceShake() {
     reduceShake = !reduceShake;
     if (reduceShake) trauma = 0;
     settingsVersion.value++;
+    unawaited(saveProgress());
   }
 
   void openShop({GamePhase returnTo = GamePhase.title}) {
@@ -715,7 +757,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
   void _recomputeVitals({bool healDelta = false}) {
     final prevMaxHp = maxHp;
     final prevMaxSt = maxSt;
-    maxHp = 4.0 + (vitalityLevel - 1) + gearHpBonus;
+    maxHp = 100.0 + (vitalityLevel - 1) * 20 + gearHpBonus * 20;
     maxSt = 100.0 + (staminaLevel - 1) * 25.0 + gearStaminaBonus;
     if (healDelta && maxHp > prevMaxHp) {
       hp = min(maxHp, hp + (maxHp - prevMaxHp));
@@ -740,6 +782,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
     _recomputeVitals(healDelta: true);
     _unlockAchievement('upgrade');
     settingsVersion.value++;
+    unawaited(saveProgress());
     return true;
   }
 
@@ -749,6 +792,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
     equippedGear[g.slot] = gearId;
     _recomputeVitals(healDelta: true);
     settingsVersion.value++;
+    unawaited(saveProgress());
   }
 
   void unequipSlot(GearSlot slot) {
@@ -756,6 +800,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
     equippedGear[slot] = null;
     _recomputeVitals();
     settingsVersion.value++;
+    unawaited(saveProgress());
   }
 
   void gainXp(int amount) {
@@ -784,6 +829,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
         life: 1.25,
       ));
       settingsVersion.value++;
+      unawaited(saveProgress());
     }
   }
 
@@ -806,7 +852,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
     } else if (id == 'vitality' && vitalityLevel < 4 && bankCoins >= vitalityCost) {
       cost = vitalityCost;
       vitalityLevel++;
-      maxHp = 4.0 + (vitalityLevel - 1) + gearHpBonus;
+      maxHp = 100.0 + (vitalityLevel - 1) * 20 + gearHpBonus * 20;
       hp = maxHp;
       bought = true;
     } else if (id == 'stamina' && staminaLevel < 4 && bankCoins >= staminaCost) {
@@ -829,6 +875,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
       _unlockAchievement('upgrade');
       _haptic(light: true);
       settingsVersion.value++;
+      unawaited(saveProgress());
     }
     return bought;
   }
@@ -848,17 +895,20 @@ class RuinsGame extends FlameGame with KeyboardEvents {
         _floatText(label, hero.r.center.dx, hero.r.top - 22, const Color(0xFFFAD158), size: 9.5);
       }
       settingsVersion.value++;
+      scheduleSave();
     }
   }
 
   void toggleControlsOpacity() {
     controlsOpacity = controlsOpacity > 0.78 ? 0.62 : 0.92;
     settingsVersion.value++;
+    unawaited(saveProgress());
   }
 
   void toggleJoystickSize() {
     joystickSize = joystickSize > 140 ? 124 : 156;
     settingsVersion.value++;
+    unawaited(saveProgress());
   }
 
   void _triggerHitStop(double duration) {
@@ -924,6 +974,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
     if (score > bestScore) bestScore = score;
     if (totalCoinsLifetime >= 150) _unlockAchievement('rich');
     _floatText('+$pts', x, y, color, size: pts >= 5 ? 11 : 9);
+    scheduleSave();
   }
 
   void _spawnDrop(double x, double y, DropKind kind) {
@@ -999,11 +1050,16 @@ class RuinsGame extends FlameGame with KeyboardEvents {
     }
   }
 
-  void _damageHero(double fromX, {bool hazardHit = false}) {
+  void _damageHero(
+    double fromX, {
+    bool hazardHit = false,
+    int damage = 18,
+  }) {
     if (inv > 0 && !hazardHit) return;
     final p = c['player'];
     final k = p['knockback_velocity'];
-    hp = max(0, hp - 1);
+    final runDamageScale = 1.0 + min(0.6, currentLevelIndex * 0.05);
+    hp = max(0, hp - (damage * runDamageScale).round());
     inv = toDoubleVal(p['invulnerability_sec']);
     hero.vx = toDoubleVal(k['x']) * (hero.r.center.dx >= fromX ? 1 : -1);
     hero.vy = toDoubleVal(k['y']);
@@ -1233,7 +1289,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
     for (final sh in shrines) {
       if (!sh.used && hero.r.overlaps(sh.rect.inflate(4))) {
         sh.used = true;
-        hp = min(maxHp, hp + 1);
+        hp = min(maxHp, hp + 25);
         st = maxSt;
         _addScore(15, sh.x, sh.y - 40, color: const Color(0xFF90E8E7));
         _floatText('بركة الأطلال! +❤', sh.x, sh.y - 52, const Color(0xFFFAD158), size: 10);
@@ -1259,7 +1315,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
         activeCheckpointSpawn = Offset(cp.dx, cp.dy);
         safeSpawn = Offset(cp.dx, cp.dy);
         if (hp < maxHp) {
-          hp = min(maxHp, hp + 1);
+          hp = min(maxHp, hp + 25);
           _floatText('نقطة حفظ +❤', cp.dx, cp.dy - 14, const Color(0xFF90E8E7),
               size: 10);
         } else {
@@ -1403,6 +1459,15 @@ class RuinsGame extends FlameGame with KeyboardEvents {
       }
     }
 
+    // A buffered jump released before becoming legal must fire as a short hop.
+    // Keep this in the controller so keyboard and touch share identical behavior.
+    void cutReleasedBufferedJump() {
+      if (!held.contains('jump')) {
+        h.vy *= toDoubleVal(p['jump_cut_multiplier']);
+        jumpCutDone = true;
+      }
+    }
+
     // Jump / Ladder Jump / Wall Jump / Double Jump / Smooth Variable Cut
     if (climb) {
       final climbingUp = held.contains('up');
@@ -1412,6 +1477,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
         climb = false;
         ladderJumpIgnore = 0.18;
         h.vy = toDoubleVal(p['jump_velocity']) * 0.92;
+        cutReleasedBufferedJump();
         h.squashX = 0.80;
         h.squashY = 1.22;
         jumpBuf = 0;
@@ -1425,6 +1491,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
         h.vx = h.dir * toDoubleVal(p['move_speed']) * 1.18;
       }
       h.vy = toDoubleVal(p['jump_velocity']);
+      cutReleasedBufferedJump();
       h.squashX = 0.78;
       h.squashY = 1.24;
       jumpBuf = coyote = 0;
@@ -1446,6 +1513,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
       h.dir = kickDir;
       h.vx = kickDir * toDoubleVal(p['move_speed']) * 1.15;
       h.vy = toDoubleVal(p['jump_velocity']) * 0.96;
+      cutReleasedBufferedJump();
       h.squashX = 0.78;
       h.squashY = 1.24;
       wallLockTimer = 0.13;
@@ -1465,8 +1533,10 @@ class RuinsGame extends FlameGame with KeyboardEvents {
       );
       _haptic(light: true);
     } else if (pressed.contains('jump') && airJumpsLeft > 0 && !h.floor) {
-      // Crisp Double Jump
+      // Crisp Double Jump. Consume the edge so it cannot turn into a
+      // second wall/ground jump on the following frame.
       airJumpsLeft--;
+      jumpBuf = 0;
       h.vy = toDoubleVal(p['jump_velocity']) * 0.92;
       h.squashX = 0.80;
       h.squashY = 1.22;
@@ -1698,7 +1768,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
       // Hero hits enemy
       if (slashing && hitBox.overlaps(f.r) && _hitThisSwing.add(f)) {
         final swordBonus = (swordLevel - 1) ~/ 2 + (heroLevel - 1) ~/ 2 + gearAtkBonus + ((swordLevel == 5 && isFinisher) ? 1 : 0);
-        final dmg = (isFinisher ? 2 : 1) + swordBonus;
+        final dmg = (isFinisher ? 45 : 25) + swordBonus * 12;
         f.hp -= dmg;
         comboCount++;
         if (comboCount > maxComboThisLevel) maxComboThisLevel = comboCount;
@@ -1730,7 +1800,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
           speed: isFinisher ? 135 : 105,
         );
         _floatText(
-          isFinisher ? '-2!' : '-1',
+          '-$dmg',
           f.r.center.dx,
           f.r.top - 4,
           isFinisher ? const Color(0xFFFAD158) : const Color(0xFFFFF6CC),
@@ -1788,7 +1858,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
           f.isAlive &&
           dash <= 0 &&
           h.r.overlaps(f.r.deflate(2))) {
-        _damageHero(f.r.center.dx);
+        _damageHero(f.r.center.dx, damage: 18);
       }
     }
 
@@ -1798,7 +1868,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
       sw.life -= dt;
       if (!sw.hitHero && dash <= 0 && sw.rect.overlaps(h.r)) {
         sw.hitHero = true;
-        _damageHero(sw.x);
+        _damageHero(sw.x, damage: 26);
       }
     }
     shockwaves
@@ -1820,11 +1890,11 @@ class RuinsGame extends FlameGame with KeyboardEvents {
         _haptic(light: true);
       } else if (!proj.fromHero && dash <= 0 && proj.rect.overlaps(h.r.deflate(2))) {
         proj.life = 0;
-        _damageHero(proj.x);
+        _damageHero(proj.x, damage: 18);
       } else if (proj.fromHero) {
         for (final f in foes) {
           if (f.isAlive && proj.rect.overlaps(f.r)) {
-            f.hp -= 2;
+            f.hp -= f.isBoss ? 30 : 35;
             proj.life = 0;
             f.hurtTimer = 0.25;
             _burst(x: proj.x, y: proj.y, count: 10, color: const Color(0xFFFAD158), speed: 95);
@@ -1908,7 +1978,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
         if (dr.kind == DropKind.coin) {
           _addScore(1, dr.r.center.dx, dr.r.top - 4);
         } else if (dr.kind == DropKind.heart) {
-          hp = min(maxHp, hp + 1);
+          hp = min(maxHp, hp + 25);
           _floatText('+❤', dr.r.center.dx, dr.r.top - 4, const Color(0xFFE94641));
         } else {
           st = min(maxSt, st + 45);
@@ -1930,7 +2000,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
         color: const Color(0xFF457786),
         speed: 95,
       );
-      _damageHero(h.r.center.dx, hazardHit: true);
+      _damageHero(h.r.center.dx, hazardHit: true, damage: 35);
       if (phase == GamePhase.playing) {
         h.place(safeSpawn.dx, safeSpawn.dy - 4);
         h.vx = 0;
@@ -1941,7 +2011,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
     // Chest reward (unlocks glowing portal instead of abrupt level end!)
     if (!chestOpened && h.r.overlaps(chest.inflate(4))) {
       chestOpened = true;
-      hp = min(maxHp, hp + 1);
+      hp = min(maxHp, hp + 25);
       _addScore(25, chest.center.dx, chest.top - 10);
       for (var i = 0; i < 4; i++) {
         _spawnDrop(chest.center.dx, chest.top, DropKind.coin);
@@ -1983,12 +2053,13 @@ class RuinsGame extends FlameGame with KeyboardEvents {
       f.stateTimer -= dt;
       if (f.stateTimer <= 0) {
         f.state = FoeState.patrol;
-        f.attackCooldown = 2.0;
+        f.attackCooldown = 1.45;
         projectiles.add(
           Projectile(
             x: f.r.center.dx + f.dir * 8,
             y: f.r.center.dy - 2,
-            vx: f.dir * 162.0,
+            vx: f.dir * 170.0,
+            vy: ((hero.r.center.dy - f.r.center.dy) * 0.85).clamp(-70.0, 70.0),
           ),
         );
         _burst(
@@ -2047,10 +2118,10 @@ class RuinsGame extends FlameGame with KeyboardEvents {
       f.stateTimer -= dt;
       if (f.stateTimer <= 0) {
         f.state = FoeState.attack;
-        f.stateTimer = 0.55;
+        f.stateTimer = 0.62;
         final len = max(1.0, sqrt(dx * dx + dy * dy));
-        f.vx = (dx / len) * 108.0;
-        f.vy = (dy / len) * 92.0;
+        f.vx = (dx / len) * 142.0;
+        f.vy = (dy / len) * 126.0;
         f.dir = dx >= 0 ? 1 : -1;
       }
     } else if (f.state == FoeState.attack) {
@@ -2075,6 +2146,22 @@ class RuinsGame extends FlameGame with KeyboardEvents {
   }
 
   void _stepGoblinAI(Foe f, double dx, double dist, double dt) {
+    // Sample perception at 8 Hz instead of making the decision depend on every render frame.
+    f.perceptionTimer = max(0, f.perceptionTimer - dt);
+    if (f.perceptionTimer <= 0) {
+      f.canSeeHero = dist < 118 &&
+          (hero.r.center.dy - f.r.center.dy).abs() < 42;
+      if (f.canSeeHero) {
+        f.lastKnownX = hero.r.center.dx;
+        f.dir = dx >= 0 ? 1 : -1;
+        f.alertTimer = 1.35;
+      }
+      f.perceptionTimer = 0.125;
+    }
+    if (!f.canSeeHero) {
+      f.alertTimer = max(0, f.alertTimer - dt);
+    }
+
     if (f.state == FoeState.windup) {
       f.vx = 0;
       f.stateTimer -= dt;
@@ -2094,23 +2181,34 @@ class RuinsGame extends FlameGame with KeyboardEvents {
       );
       if (!f.hitDealt && dash <= 0 && clubHit.overlaps(hero.r)) {
         f.hitDealt = true;
-        _damageHero(f.r.center.dx);
+        _damageHero(
+          f.r.center.dx,
+          damage: f.isBoss ? 32 : (f.isKnight ? 25 : (f.isSkeleton ? 20 : (f.isBat ? 17 : 15))),
+        );
       }
       if (f.stateTimer <= 0) {
         f.state = FoeState.patrol;
-        f.attackCooldown = 1.05;
+        f.attackCooldown = 0.82;
       }
     } else {
       f.state = FoeState.patrol;
-      if (dist < 28 &&
+      if (f.canSeeHero && dist < 28 &&
           (hero.r.center.dy - f.r.center.dy).abs() < 26 &&
           f.attackCooldown <= 0) {
         f.dir = dx >= 0 ? 1 : -1;
         f.state = FoeState.windup;
-        f.stateTimer = 0.36;
-      } else if (dist < 92 && (hero.r.center.dy - f.r.center.dy).abs() < 34) {
-        f.dir = dx >= 0 ? 1 : -1;
+        f.stateTimer = 0.30;
+      } else if (f.canSeeHero) {
         f.vx = f.dir * 48.0;
+      } else if (f.alertTimer > 0) {
+        // Pursue the last seen position, not the player's live position through cover.
+        final memoryDx = f.lastKnownX - f.r.center.dx;
+        if (memoryDx.abs() > 8) {
+          f.dir = memoryDx >= 0 ? 1 : -1;
+          f.vx = f.dir * 42.0;
+        } else {
+          f.vx = 0;
+        }
       } else {
         f.vx = f.dir * 30.0;
       }
@@ -2125,25 +2223,26 @@ class RuinsGame extends FlameGame with KeyboardEvents {
         f.dir = dist < 120 ? (dx >= 0 ? 1 : -1) : f.dir;
         if (f.r.left <= f.minX) f.dir = 1;
         if (f.r.left >= f.maxX) f.dir = -1;
-        f.vx = f.dir * 44.0;
-        f.vy = -165;
+        f.vx = f.dir * 54.0;
+        f.vy = -182;
         f.squashX = 0.76;
         f.squashY = 1.28;
-        f.hopTimer = 0.95 + _rng.nextDouble() * 0.45;
+        f.hopTimer = 0.78 + _rng.nextDouble() * 0.34;
       }
     }
   }
 
   void _stepBossAI(Foe f, double dx, double dist, double dt) {
-    final enraged = f.hp <= f.maxHp ~/ 2;
-    final speedMul = enraged ? 1.35 : 1.0;
+    final enraged = f.hp <= (f.maxHp * 0.5);
+    final desperate = f.hp <= (f.maxHp * 0.25);
+    final speedMul = desperate ? 1.7 : (enraged ? 1.38 : 1.0);
 
     if (f.state == FoeState.windup) {
       f.vx = 0;
       f.stateTimer -= dt;
       if (f.stateTimer <= 0) {
-        f.state = f.bossPattern == 0 ? FoeState.attack : FoeState.charge;
-        f.stateTimer = f.bossPattern == 0 ? 0.32 : 0.65;
+        f.state = f.bossPattern == 1 ? FoeState.charge : FoeState.attack;
+        f.stateTimer = f.bossPattern == 1 ? 0.72 : 0.42;
         f.hitDealt = false;
         if (f.bossPattern == 0) {
           _shake(5.5, 0.28);
@@ -2156,11 +2255,25 @@ class RuinsGame extends FlameGame with KeyboardEvents {
             speed: 120,
           );
           shockwaves.add(
-            Shockwave(x: f.r.left, y: f.r.bottom, vx: -135 * speedMul),
+            Shockwave(x: f.r.left, y: f.r.bottom, vx: -178 * speedMul),
           );
           shockwaves.add(
-            Shockwave(x: f.r.right, y: f.r.bottom, vx: 135 * speedMul),
+            Shockwave(x: f.r.right, y: f.r.bottom, vx: 178 * speedMul),
           );
+        } else if (f.bossPattern == 2) {
+          final aimX = hero.r.center.dx - f.r.center.dx;
+          final aimY = hero.r.center.dy - f.r.center.dy;
+          final aimAngle = atan2(aimY, aimX);
+          for (final spread in [-0.18, 0.0, 0.18]) {
+            final angle = aimAngle + spread;
+            projectiles.add(Projectile(
+              x: f.r.center.dx,
+              y: f.r.center.dy - 8,
+              vx: cos(angle) * 185 * speedMul,
+              vy: sin(angle) * 185 * speedMul,
+            ));
+          }
+          _shake(3.8, 0.2);
         }
       }
     } else if (f.state == FoeState.attack) {
@@ -2168,23 +2281,23 @@ class RuinsGame extends FlameGame with KeyboardEvents {
       f.stateTimer -= dt;
       if (f.stateTimer <= 0) {
         f.state = FoeState.patrol;
-        f.attackCooldown = enraged ? 0.95 : 1.45;
-        f.bossPattern = (f.bossPattern + 1) % 2;
+        f.attackCooldown = desperate ? 0.62 : (enraged ? 0.78 : 1.12);
+        f.bossPattern = (f.bossPattern + 1) % 3;
       }
     } else if (f.state == FoeState.charge) {
-      f.vx = f.dir * 138 * speedMul;
+      f.vx = f.dir * 180 * speedMul;
       f.stateTimer -= dt;
       if (f.stateTimer <= 0) {
         f.state = FoeState.patrol;
-        f.attackCooldown = enraged ? 0.9 : 1.35;
-        f.bossPattern = (f.bossPattern + 1) % 2;
+        f.attackCooldown = desperate ? 0.58 : (enraged ? 0.72 : 1.0);
+        f.bossPattern = (f.bossPattern + 1) % 3;
       }
     } else {
       f.dir = dx >= 0 ? 1 : -1;
       f.vx = f.dir * 40 * speedMul;
       if (f.attackCooldown <= 0 && dist < 220) {
         f.state = FoeState.windup;
-        f.stateTimer = enraged ? 0.42 : 0.62;
+        f.stateTimer = desperate ? 0.30 : (enraged ? 0.36 : 0.48);
       }
     }
   }
@@ -2920,18 +3033,35 @@ class RuinsGame extends FlameGame with KeyboardEvents {
 
     // HUD (shown during active gameplay)
     if (phase == GamePhase.playing || phase == GamePhase.paused) {
-      for (var i = 0; i < maxHp.toInt(); i++) {
-        _drawImg(
-          canvas,
-          i < hp ? 'heart_0' : 'heart_4',
-          Rect.fromLTWH(8 + i * 17, 7, 15, 14),
-        );
+      const hpRect = Rect.fromLTWH(8, 7, 104, 11);
+      final hpRatio = (hp / maxHp).clamp(0.0, 1.0);
+      final critical = hpRatio <= 0.25;
+      canvas.drawRRect(RRect.fromRectAndRadius(hpRect, const Radius.circular(3)),
+          Paint()..color = const Color(0xE51A1D25));
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(9, 8, 102 * hpRatio, 9),
+          const Radius.circular(2),
+        ),
+        Paint()..color = critical
+            ? const Color(0xFFFF3B30)
+            : (hpRatio <= 0.5 ? const Color(0xFFEAB24E) : const Color(0xFF62C98A)),
+      );
+      for (var segment = 1; segment < 5; segment++) {
+        final x = 9 + 102 * segment / 5;
+        canvas.drawLine(Offset(x, 8), Offset(x, 17),
+            Paint()..color = const Color(0x88302C2A)..strokeWidth = 1.2);
       }
+      canvas.drawRRect(RRect.fromRectAndRadius(hpRect, const Radius.circular(3)),
+          Paint()..style = PaintingStyle.stroke..strokeWidth = 1
+            ..color = critical ? const Color(0xFFFF8B78) : const Color(0xFFEAB24E));
+      _drawText(canvas, 'HP ${hp.ceil()}/${maxHp.ceil()}', const Offset(60, 23), 7.2,
+          color: critical ? const Color(0xFFFF8B78) : const Color(0xFFFFF6CC));
       // Framed blue stamina bar
-      const barRect = Rect.fromLTWH(8, 24, 72, 6);
+      const barRect = Rect.fromLTWH(8, 29, 72, 6);
       canvas.drawRect(barRect, Paint()..color = const Color(0xCC1E222B));
       canvas.drawRect(
-        Rect.fromLTWH(9, 25, 70 * (st / maxSt).clamp(0.0, 1.0), 4),
+        Rect.fromLTWH(9, 30, 70 * (st / maxSt).clamp(0.0, 1.0), 4),
         Paint()..color = const Color(0xFF3A8FCB),
       );
       canvas.drawRect(
@@ -2942,11 +3072,11 @@ class RuinsGame extends FlameGame with KeyboardEvents {
           ..color = const Color(0xFFC8C2B0),
       );
       // Coin counter
-      _drawSprite(canvas, 'coin_0', 14, 45, 0.12);
+      _drawSprite(canvas, 'coin_0', 14, 51, 0.12);
       _drawText(
         canvas,
         '$score',
-        const Offset(30, 39),
+        const Offset(30, 45),
         11,
         color: const Color(0xFFFAD158),
       );
