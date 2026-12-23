@@ -19,6 +19,7 @@ import 'package:flutter/widgets.dart' show KeyEventResult;
 
 import 'level_generator.dart';
 import 'models.dart';
+import 'save_data.dart';
 
 class RuinsGame extends FlameGame with KeyboardEvents {
   static const int totalLevels = 4;
@@ -179,6 +180,108 @@ class RuinsGame extends FlameGame with KeyboardEvents {
   int get totalAttackPower =>
       1 + ((swordLevel - 1) ~/ 2) + ((heroLevel - 1) ~/ 2) + gearAtkBonus;
 
+  int get totalMaxHp =>
+      ((constants['player'] != null
+                  ? toDoubleVal(constants['player']['max_health_hearts'])
+                  : 4.0)
+              .round()) +
+      (vitalityLevel - 1) +
+      gearHpBonus;
+
+  int get totalMaxStamina =>
+      ((constants['player'] != null
+                  ? toDoubleVal(constants['player']['max_stamina'])
+                  : 100.0)
+              .round()) +
+      (staminaLevel - 1) * 25 +
+      gearStaminaBonus.round();
+
+  int get totalMoveSpeed =>
+      ((constants['player'] != null
+                  ? toDoubleVal(constants['player']['move_speed'])
+                  : 152.0) +
+              (agilityLevel - 1) * 18.0 +
+              gearSpeedBonus)
+          .round();
+
+  int get totalMagnetRange =>
+      (magnetLevel == 1 ? 0 : (magnetLevel == 2 ? 48 : 88)) +
+      gearMagnetBonus.round();
+
+  double get totalDashCooldown {
+    final base = constants['player'] != null && constants['player']['dash'] != null
+        ? toDoubleVal(constants['player']['dash']['cooldown_sec'])
+        : 0.30;
+    return max(0.12, (base - (agilityLevel - 1) * 0.06) * (1.0 - gearDashCdReduction));
+  }
+
+  /// Exports all player progression, gear, achievements, and settings as versioned JSON.
+  SaveData captureSave() => SaveData(
+        version: SaveData.currentVersion,
+        bankCoins: bankCoins,
+        bestScore: bestScore,
+        highestStage: highestStage,
+        totalKills: totalKills,
+        totalCoinsLifetime: totalCoinsLifetime,
+        bossesDefeated: bossesDefeated,
+        heroLevel: heroLevel,
+        heroXp: heroXp,
+        swordLevel: swordLevel,
+        vitalityLevel: vitalityLevel,
+        staminaLevel: staminaLevel,
+        agilityLevel: agilityLevel,
+        magnetLevel: magnetLevel,
+        ownedGearIds: ownedGearIds.toList(),
+        equippedGear: {
+          for (final slot in GearSlot.values) slot.name: equippedGear[slot],
+        },
+        unlockedAchievements: unlockedAchievements.toList(),
+        stageStars: {
+          for (final e in stageStars.entries) '${e.key}': e.value,
+        },
+        hapticsEnabled: hapticsEnabled,
+        reduceShake: reduceShake,
+        controlsOpacity: controlsOpacity,
+        joystickSize: joystickSize,
+      );
+
+  /// Restores a validated SaveData snapshot into live game state.
+  void applySave(SaveData d) {
+    bankCoins = d.bankCoins;
+    bestScore = d.bestScore;
+    highestStage = d.highestStage;
+    totalKills = d.totalKills;
+    totalCoinsLifetime = d.totalCoinsLifetime;
+    bossesDefeated = d.bossesDefeated;
+    heroLevel = d.heroLevel;
+    heroXp = d.heroXp;
+    swordLevel = d.swordLevel;
+    vitalityLevel = d.vitalityLevel;
+    staminaLevel = d.staminaLevel;
+    agilityLevel = d.agilityLevel;
+    magnetLevel = d.magnetLevel;
+    ownedGearIds
+      ..clear()
+      ..addAll(d.ownedGearIds);
+    for (final slot in GearSlot.values) {
+      equippedGear[slot] = d.equippedGear[slot.name];
+    }
+    unlockedAchievements
+      ..clear()
+      ..addAll(d.unlockedAchievements);
+    stageStars.clear();
+    d.stageStars.forEach((k, v) {
+      final idx = int.tryParse(k);
+      if (idx != null) stageStars[idx] = v;
+    });
+    hapticsEnabled = d.hapticsEnabled;
+    reduceShake = d.reduceShake;
+    controlsOpacity = d.controlsOpacity;
+    joystickSize = d.joystickSize;
+    _recomputeVitals();
+    settingsVersion.value++;
+  }
+
   double hp = 4;
   double maxHp = 4;
   double st = 100;
@@ -228,6 +331,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
 
   final _rng = Random();
   final _paint = Paint()..filterQuality = FilterQuality.high;
+  final _fxPaint = Paint(); // reusable paint to reduce per-frame GC allocations
 
   int getStarsForStage(int stage) => stageStars[stage] ?? 0;
 
@@ -320,6 +424,8 @@ class RuinsGame extends FlameGame with KeyboardEvents {
   }
 
   void goToTitle() {
+    analogX = null;
+    held.clear();
     _loadLevel(0, resetTotalScore: true);
     phase = GamePhase.title;
   }
@@ -660,6 +766,15 @@ class RuinsGame extends FlameGame with KeyboardEvents {
       _recomputeVitals(healDelta: true);
       hp = maxHp;
       st = maxSt;
+      _burst(
+        x: hero.r.center.dx,
+        y: hero.r.center.dy,
+        count: 14,
+        color: const Color(0xFFFAD158),
+        speed: 90,
+        gravity: -40,
+      );
+      _shake(2.4, 0.14);
       texts.add(FloatingText(
         text: 'مستوى $heroLevel!',
         x: hero.r.center.dx,
@@ -668,6 +783,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
         size: 11.5,
         life: 1.25,
       ));
+      settingsVersion.value++;
     }
   }
 
@@ -743,6 +859,11 @@ class RuinsGame extends FlameGame with KeyboardEvents {
   void toggleJoystickSize() {
     joystickSize = joystickSize > 140 ? 124 : 156;
     settingsVersion.value++;
+  }
+
+  void _triggerHitStop(double duration) {
+    // Keep the longest active freeze across overlapping hits (game-feel skill)
+    hitStop = max(hitStop, duration);
   }
 
   void _shake(double intensity, double duration) {
@@ -889,7 +1010,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
     hero.squashX = 0.82;
     hero.squashY = 1.2;
     climb = false;
-    hitStop = 0.045;
+    _triggerHitStop(0.045);
     hurtFlash = 0.35;
     comboCount = 0;
     comboStreakTimer = 0;
@@ -1481,7 +1602,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
         }
         pr.hp--;
         pr.shakeTimer = 0.15;
-        hitStop = 0.025;
+        _triggerHitStop(0.025);
         _shake(2.0, 0.1);
         _burst(
           x: pr.rect.center.dx,
@@ -1592,7 +1713,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
                 ? (isFinisher ? 72.0 : 48.0)
                 : (isFinisher ? 155.0 : 115.0));
         f.vy = f.isBoss ? -55 : (isFinisher ? -120 : -90);
-        hitStop = isFinisher ? 0.065 : 0.042;
+        _triggerHitStop(isFinisher ? 0.065 : 0.042);
         _shake(isFinisher ? 4.5 : (f.isBoss ? 3.5 : 2.5),
             isFinisher ? 0.18 : 0.14);
         _burst(
@@ -1692,7 +1813,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
         proj.fromHero = true;
         proj.vx = h.dir * 210.0;
         proj.life = 1.8;
-        hitStop = 0.03;
+        _triggerHitStop(0.03);
         _shake(2.2, 0.1);
         _burst(x: proj.x, y: proj.y, count: 8, color: const Color(0xFFFAD158), speed: 85, gravity: 0);
         _floatText('صدّ!', proj.x, proj.y - 8, const Color(0xFF90E8E7), size: 9);
@@ -1712,6 +1833,12 @@ class RuinsGame extends FlameGame with KeyboardEvents {
               f.deadTimer = 0.001;
               levelKills++;
               totalKills++;
+              gainXp(f.isBoss ? 80 : ((f.isKnight || f.isSkeleton) ? 25 : 15));
+              if (totalKills >= 15) _unlockAchievement('slayer');
+              if (f.isBoss) {
+                bossesDefeated++;
+                _unlockAchievement('boss');
+              }
               _addScore(12, f.r.center.dx, f.r.top - 10);
             }
             break;
@@ -2128,7 +2255,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
     // Grounded drop shadow beneath the wooden plank
     cv.drawRect(
       Rect.fromLTWH(r.left + 2, r.bottom + 1, r.width - 4, 3.5),
-      Paint()..color = const Color(0x52000000),
+      _fxPaint..color = const Color(0x52000000),
     );
     // Draw crisp 2K UHD wooden plank sprite tiled cleanly if very wide
     if (r.width <= 116) {
@@ -2143,7 +2270,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
   void _drawGroundShadow(Canvas cv, double cx, double footY, double w) {
     cv.drawOval(
       Rect.fromCenter(center: Offset(cx, footY + 0.5), width: w, height: 4.5),
-      Paint()..color = const Color(0x55000000),
+      _fxPaint..color = const Color(0x55000000),
     );
   }
 
@@ -2290,7 +2417,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
         canvas.drawCircle(
           Offset(cp.dx + 6, cp.dy + 10),
           18 + sin(t * 5) * 3,
-          Paint()..color = const Color(0x3A90E8E7),
+          _fxPaint..color = const Color(0x3A90E8E7),
         );
       }
       _drawSprite(
@@ -2311,14 +2438,14 @@ class RuinsGame extends FlameGame with KeyboardEvents {
       // Subtle depth bevel on vertical left/right walls
       canvas.drawRect(
         Rect.fromLTWH(r.left, r.top, 2, r.height),
-        Paint()..color = const Color(0x33000000),
+        _fxPaint..color = const Color(0x33000000),
       );
       canvas.drawRect(
         Rect.fromLTWH(r.right - 2, r.top, 2, r.height),
-        Paint()..color = const Color(0x33000000),
+        _fxPaint..color = const Color(0x33000000),
       );
       if (mat == 'stone_ruin_bg') {
-        canvas.drawRect(r, Paint()..color = const Color(0x66000018));
+        canvas.drawRect(r, _fxPaint..color = const Color(0x66000018));
       }
       if (!stone) {
         canvas.save();
@@ -2331,7 +2458,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
         // Warm golden sunlit top ledge highlight on stone ruins
         canvas.drawRect(
           Rect.fromLTWH(r.left, r.top, r.width, 1.8),
-          Paint()..color = const Color(0x55FFF6CC),
+          _fxPaint..color = const Color(0x55FFF6CC),
         );
       }
     }
@@ -2355,7 +2482,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
           width: 18 + sin(t * 8) * 2,
           height: 30,
         ),
-        Paint()..color = const Color(0x6690E8E7),
+        _fxPaint..color = const Color(0x6690E8E7),
       );
     }
 
@@ -2401,7 +2528,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
         canvas.drawCircle(
           Offset(sh.x, sh.y - 18),
           20 + sin(t * 4.5) * 3,
-          Paint()..color = const Color(0x36FAD158),
+          _fxPaint..color = const Color(0x36FAD158),
         );
       }
       _drawSprite(canvas, 'shop_shrine', sh.x, sh.y, 0.12);
@@ -2467,7 +2594,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
       canvas.drawCircle(
         chest.center,
         16 + sin(t * 4) * 3,
-        Paint()..color = const Color(0x28FAD158),
+        _fxPaint..color = const Color(0x28FAD158),
       );
     }
     _drawGroundShadow(canvas, chest.center.dx, chest.bottom, chest.width + 4);
@@ -2479,7 +2606,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
       final glowCol = g.kind == GemKind.ruby
           ? const Color(0x33E94641)
           : const Color(0x383A8FCB);
-      canvas.drawCircle(g.pos + Offset(0, bob), 11, Paint()..color = glowCol);
+      canvas.drawCircle(g.pos + Offset(0, bob), 11, _fxPaint..color = glowCol);
       _drawSprite(
         canvas,
         g.kind == GemKind.ruby ? 'gem_ruby' : 'gem_sapphire',
@@ -2494,10 +2621,10 @@ class RuinsGame extends FlameGame with KeyboardEvents {
       final col = proj.fromHero
           ? const Color(0xFF90E8E7)
           : const Color(0xFFFAD158);
-      canvas.drawRect(proj.rect, Paint()..color = col);
+      canvas.drawRect(proj.rect, _fxPaint..color = col);
       canvas.drawRect(
         Rect.fromCenter(center: Offset(proj.x + (proj.vx > 0 ? 5 : -5), proj.y), width: 4, height: 6),
-        Paint()..color = const Color(0xFFFFFFFF),
+        _fxPaint..color = const Color(0xFFFFFFFF),
       );
     }
 
@@ -2535,11 +2662,11 @@ class RuinsGame extends FlameGame with KeyboardEvents {
     for (final sw in shockwaves) {
       canvas.drawRRect(
         RRect.fromRectAndRadius(sw.rect, const Radius.circular(4)),
-        Paint()..color = const Color(0xDDFAD158),
+        _fxPaint..color = const Color(0xDDFAD158),
       );
       canvas.drawRRect(
         RRect.fromRectAndRadius(sw.rect.deflate(2), const Radius.circular(3)),
-        Paint()..color = const Color(0xFFFFF6CC),
+        _fxPaint..color = const Color(0xFFFFF6CC),
       );
     }
 
@@ -2576,7 +2703,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
           canvas.drawCircle(
             f.r.center,
             28 + sin(t * 10) * 3,
-            Paint()..color = const Color(0x28E94641),
+            _fxPaint..color = const Color(0x28E94641),
           );
         }
         int frame = 0;
@@ -2645,11 +2772,11 @@ class RuinsGame extends FlameGame with KeyboardEvents {
         final by = f.r.top - 7;
         canvas.drawRect(
           Rect.fromLTWH(bx, by, bw, 3),
-          Paint()..color = const Color(0xBB1E222B),
+          _fxPaint..color = const Color(0xBB1E222B),
         );
         canvas.drawRect(
           Rect.fromLTWH(bx + 0.5, by + 0.5, (bw - 1) * (f.hp / f.maxHp), 2),
-          Paint()..color = const Color(0xFFE94641),
+          _fxPaint..color = const Color(0xFFE94641),
         );
       }
     }

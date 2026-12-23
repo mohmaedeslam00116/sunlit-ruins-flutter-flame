@@ -1,7 +1,11 @@
+import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
+
 import 'package:flame/flame.dart';
 import 'package:flame/game.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
+import 'package:video_player/video_player.dart';
 
 import 'game.dart';
 import 'models.dart';
@@ -14,24 +18,51 @@ Future<void> main() async {
   runApp(SunlitRuinsApp(game: game));
 }
 
-class SunlitRuinsApp extends StatelessWidget {
+// Unified modern dark-obsidian & antique-gold RPG palette
+class _UiTheme {
+  static const Color gold = Color(0xFFF5C85B);
+  static const Color goldSoft = Color(0xFFEAB24E);
+  static const Color cream = Color(0xFFFFF7E0);
+  static const Color muted = Color(0xFFB5B0A2);
+  static const Color obsidian = Color(0xFF0C1018);
+  static const Color panel = Color(0xE8131924);
+  static const Color card = Color(0xCC1B2230);
+  static const Color cardActive = Color(0xDD272419);
+  static const Color line = Color(0x44EAB24E);
+  static const Color lineStrong = Color(0xBBFAD158);
+  static const Color cyan = Color(0xFF4EC2F5);
+  static const Color red = Color(0xFFE9534F);
+  static const Color green = Color(0xFF6BE5A0);
+}
+
+class SunlitRuinsApp extends StatefulWidget {
   const SunlitRuinsApp({super.key, required this.game});
   final RuinsGame game;
 
   @override
+  State<SunlitRuinsApp> createState() => _SunlitRuinsAppState();
+}
+
+class _SunlitRuinsAppState extends State<SunlitRuinsApp> {
+  bool _showIntro = true;
+
+  @override
   Widget build(BuildContext context) {
+    final game = widget.game;
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'أطلال الشروق — Sunlit Ruins',
-      theme: ThemeData.dark(useMaterial3: true),
+      theme: ThemeData.dark(useMaterial3: true).copyWith(
+        scaffoldBackgroundColor: _UiTheme.obsidian,
+      ),
       home: Scaffold(
-        backgroundColor: Colors.black,
+        backgroundColor: _UiTheme.obsidian,
         body: Stack(
           children: [
             GameWidget(
               game: game,
               loadingBuilder: (_) => const Center(
-                child: CircularProgressIndicator(color: Color(0xFFFAD158)),
+                child: CircularProgressIndicator(color: _UiTheme.gold),
               ),
               errorBuilder: (_, e) => Center(
                 child: Text(
@@ -50,119 +81,35 @@ class SunlitRuinsApp extends StatelessWidget {
                     return Stack(
                       children: [
                         if (phase == GamePhase.playing)
-                          SafeArea(
-                            child: Stack(
-                              children: [
-                                // Top-right quick HUD controls
-                                Positioned(
-                                  top: 8,
-                                  right: 10,
-                                  child: Row(
-                                    children: [
-                                      _MiniIconButton(
-                                        icon: Icons.refresh_rounded,
-                                        onTap: game.retryLevel,
-                                      ),
-                                      const SizedBox(width: 8),
-                                      GestureDetector(
-                                        onTap: () {
-                                          if (game.hapticsEnabled) {
-                                            HapticFeedback.selectionClick();
-                                          }
-                                          game.togglePause();
-                                        },
-                                        child: Opacity(
-                                          opacity: 0.92,
-                                          child: Image.asset(
-                                            'assets/images/btn_pause.png',
-                                            width: 44,
-                                            height: 44,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                // Left ergonomic UHD Virtual Analog Joystick
-                                Positioned(
-                                  left: 12,
-                                  bottom: 10,
-                                  child: _VirtualJoystick(
-                                    game: game,
-                                    baseSize: game.joystickSize,
-                                    opacity: game.controlsOpacity,
-                                  ),
-                                ),
-                                // Right ergonomic arcade action cluster
-                                Positioned(
-                                  right: 12,
-                                  bottom: 10,
-                                  child: SizedBox(
-                                    width: 196,
-                                    height: 156,
-                                    child: Stack(
-                                      children: [
-                                        Positioned(
-                                          right: 2,
-                                          top: 0,
-                                          child: _ActionButton(
-                                            game: game,
-                                            action: 'dash',
-                                            asset: 'assets/images/btn_dash.png',
-                                            size: 62,
-                                            glowColor: const Color(0xFF3A8FCB),
-                                          ),
-                                        ),
-                                        Positioned(
-                                          left: 6,
-                                          bottom: 6,
-                                          child: _ActionButton(
-                                            game: game,
-                                            action: 'jump',
-                                            asset: 'assets/images/btn_jump.png',
-                                            size: 72,
-                                            glowColor: const Color(0xFFFAD158),
-                                          ),
-                                        ),
-                                        Positioned(
-                                          right: 4,
-                                          bottom: 2,
-                                          child: _ActionButton(
-                                            game: game,
-                                            action: 'attack',
-                                            asset:
-                                                'assets/images/btn_attack.png',
-                                            size: 86,
-                                            glowColor: const Color(0xFF90E8E7),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        if (phase == GamePhase.title) _TitleOverlay(game: game),
+                          _PlayingHud(game: game),
+                        if (phase == GamePhase.title) _TitleScreen(game: game),
                         if (phase == GamePhase.paused)
-                          _PauseOverlay(game: game),
-                        if (phase == GamePhase.levelClear)
-                          _LevelClearOverlay(game: game),
-                        if (phase == GamePhase.gameOver)
-                          _GameOverOverlay(game: game),
-                        if (phase == GamePhase.victory)
-                          _VictoryOverlay(game: game),
-                        if (phase == GamePhase.shop) _ShopOverlay(game: game),
+                          _PauseModal(game: game),
+                        if (phase == GamePhase.shop) _ShopModal(game: game),
                         if (phase == GamePhase.character)
-                          _CharacterOverlay(game: game),
+                          _CharacterModal(game: game),
                         if (phase == GamePhase.achievements)
-                          _AchievementsOverlay(game: game),
+                          _AchievementsModal(game: game),
+                        if (phase == GamePhase.levelClear)
+                          _ResultModal(game: game, isVictory: false),
+                        if (phase == GamePhase.victory)
+                          _ResultModal(game: game, isVictory: true),
+                        if (phase == GamePhase.gameOver)
+                          _GameOverModal(game: game),
                       ],
                     );
                   },
                 );
               },
             ),
+            if (_showIntro)
+              _CinematicIntroOverlay(
+                onFinished: () {
+                  if (mounted) {
+                    setState(() => _showIntro = false);
+                  }
+                },
+              ),
           ],
         ),
       ),
@@ -170,8 +117,168 @@ class SunlitRuinsApp extends StatelessWidget {
   }
 }
 
-/// Tactile 360-degree virtual analog joystick with smooth spring snap-back,
-/// deadzone, pointer lock, customizable size/opacity, and analog speed control.
+// ============================================================================
+// IN-GAME HUD & TOUCH CONTROLS
+// ============================================================================
+
+class _PlayingHud extends StatelessWidget {
+  const _PlayingHud({required this.game});
+  final RuinsGame game;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Stack(
+        children: [
+          // Sleek translucent top-right control capsule
+          Positioned(
+            top: 8,
+            right: 12,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+              decoration: BoxDecoration(
+                color: const Color(0xA810151F),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: _UiTheme.line, width: 1.1),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0x33F5C85B),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      'Lv.${game.heroLevel}',
+                      style: const TextStyle(
+                        color: _UiTheme.gold,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  _HudIconBtn(
+                    icon: Icons.shield_outlined,
+                    tooltip: 'البطل',
+                    onTap: () => game.openCharacter(returnTo: GamePhase.paused),
+                  ),
+                  _HudIconBtn(
+                    icon: Icons.refresh_rounded,
+                    tooltip: 'إعادة',
+                    onTap: game.retryLevel,
+                  ),
+                  _HudIconBtn(
+                    icon: Icons.pause_rounded,
+                    tooltip: 'إيقاف',
+                    onTap: () {
+                      if (game.hapticsEnabled) {
+                        HapticFeedback.selectionClick();
+                      }
+                      game.togglePause();
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+          // Left Analog Joystick
+          Positioned(
+            left: 12,
+            bottom: 10,
+            child: _VirtualJoystick(
+              game: game,
+              baseSize: game.joystickSize,
+              opacity: game.controlsOpacity,
+            ),
+          ),
+          // Right Ergonomic Action Cluster
+          Positioned(
+            right: 12,
+            bottom: 10,
+            child: SizedBox(
+              width: 196,
+              height: 156,
+              child: Stack(
+                children: [
+                  Positioned(
+                    right: 2,
+                    top: 0,
+                    child: _ActionButton(
+                      game: game,
+                      action: 'dash',
+                      asset: 'assets/images/btn_dash.png',
+                      size: 62,
+                      glowColor: const Color(0xFF3A8FCB),
+                    ),
+                  ),
+                  Positioned(
+                    left: 6,
+                    bottom: 6,
+                    child: _ActionButton(
+                      game: game,
+                      action: 'jump',
+                      asset: 'assets/images/btn_jump.png',
+                      size: 72,
+                      glowColor: _UiTheme.gold,
+                    ),
+                  ),
+                  Positioned(
+                    right: 4,
+                    bottom: 2,
+                    child: _ActionButton(
+                      game: game,
+                      action: 'attack',
+                      asset: 'assets/images/btn_attack.png',
+                      size: 86,
+                      glowColor: const Color(0xFF90E8E7),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HudIconBtn extends StatelessWidget {
+  const _HudIconBtn({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: Tooltip(
+          message: tooltip,
+          child: SizedBox(
+            width: 34,
+            height: 34,
+            child: Icon(icon, color: _UiTheme.cream, size: 19),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _VirtualJoystick extends StatefulWidget {
   const _VirtualJoystick({
     required this.game,
@@ -188,7 +295,6 @@ class _VirtualJoystick extends StatefulWidget {
 
 class _VirtualJoystickState extends State<_VirtualJoystick> {
   static const double _deadzone = 0.14;
-
   int? _pointerId;
   Offset _offset = Offset.zero;
   bool _up = false, _down = false, _left = false, _right = false;
@@ -201,12 +307,12 @@ class _VirtualJoystickState extends State<_VirtualJoystick> {
     if (dist > maxR) {
       delta = Offset(delta.dx / dist * maxR, delta.dy / dist * maxR);
     }
-
     final nx = delta.dx / maxR;
     final ny = delta.dy / maxR;
     double activeX = 0.0;
     if (nx.abs() >= _deadzone) {
-      final norm = ((nx.abs() - _deadzone) / (0.78 - _deadzone)).clamp(0.0, 1.0);
+      final norm =
+          ((nx.abs() - _deadzone) / (0.78 - _deadzone)).clamp(0.0, 1.0);
       final curved = norm < 0.5 ? norm * 1.25 : 1.0;
       activeX = (nx > 0 ? 1.0 : -1.0) * (curved > 1.0 ? 1.0 : curved);
     }
@@ -314,24 +420,10 @@ class _VirtualJoystickState extends State<_VirtualJoystick> {
               child: AnimatedScale(
                 scale: isActive ? 0.94 : 1.0,
                 duration: const Duration(milliseconds: 35),
-                child: Container(
-                  decoration: isActive
-                      ? const BoxDecoration(
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: Color(0xAA3A8FCB),
-                              blurRadius: 14,
-                              spreadRadius: 2,
-                            ),
-                          ],
-                        )
-                      : null,
-                  child: Image.asset(
-                    'assets/images/joystick_knob.png',
-                    width: knobSize,
-                    height: knobSize,
-                  ),
+                child: Image.asset(
+                  'assets/images/joystick_knob.png',
+                  width: knobSize,
+                  height: knobSize,
                 ),
               ),
             ),
@@ -391,7 +483,7 @@ class _ActionButtonState extends State<_ActionButton> {
                     shape: BoxShape.circle,
                     boxShadow: [
                       BoxShadow(
-                        color: widget.glowColor.withValues(alpha: 0.72),
+                        color: widget.glowColor.withValues(alpha: 0.7),
                         blurRadius: 18,
                         spreadRadius: 2,
                       ),
@@ -410,35 +502,58 @@ class _ActionButtonState extends State<_ActionButton> {
   }
 }
 
-class _MiniIconButton extends StatelessWidget {
-  const _MiniIconButton({required this.icon, required this.onTap});
-  final IconData icon;
-  final VoidCallback onTap;
+// ============================================================================
+// SHARED MODERN RPG COMPONENTS
+// ============================================================================
+
+class _ResourcePill extends StatelessWidget {
+  const _ResourcePill({
+    required this.value,
+    this.iconAsset,
+    this.iconData,
+    this.accent = _UiTheme.gold,
+  });
+  final String value;
+  final String? iconAsset;
+  final IconData? iconData;
+  final Color accent;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: const Color(0xAA1E222B),
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: onTap,
-        child: Container(
-          width: 42,
-          height: 42,
-          decoration: BoxDecoration(
-            border: Border.all(color: const Color(0xFFEAB24E), width: 1.4),
-            borderRadius: BorderRadius.circular(12),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: const Color(0xBB0D121B),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: accent.withValues(alpha: 0.45), width: 1.1),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (iconAsset != null) ...[
+            Image.asset(iconAsset!, width: 16, height: 16),
+            const SizedBox(width: 5),
+          ] else if (iconData != null) ...[
+            Icon(iconData, color: accent, size: 15),
+            const SizedBox(width: 5),
+          ],
+          Text(
+            value,
+            textDirection: TextDirection.rtl,
+            style: const TextStyle(
+              color: _UiTheme.cream,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
           ),
-          child: Icon(icon, color: const Color(0xFFFFF6CC), size: 22),
-        ),
+        ],
       ),
     );
   }
 }
 
 class _StarsRow extends StatelessWidget {
-  const _StarsRow({required this.stars, this.size = 20});
+  const _StarsRow({required this.stars, this.size = 16});
   final int stars;
   final double size;
 
@@ -449,7 +564,7 @@ class _StarsRow extends StatelessWidget {
       children: List.generate(3, (i) {
         return Icon(
           i < stars ? Icons.star_rounded : Icons.star_outline_rounded,
-          color: i < stars ? const Color(0xFFFAD158) : const Color(0x66EAE2C9),
+          color: i < stars ? _UiTheme.gold : const Color(0x44EAE2C9),
           size: size,
         );
       }),
@@ -457,188 +572,36 @@ class _StarsRow extends StatelessWidget {
   }
 }
 
-class _StatChip extends StatelessWidget {
-  const _StatChip({
-    required this.label,
-    required this.value,
-    this.iconAsset,
-  });
-  final String label;
-  final String value;
-  final String? iconAsset;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: const Color(0xAA12161E),
-        borderRadius: BorderRadius.circular(9),
-        border: Border.all(color: const Color(0x88EAB24E), width: 1.1),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (iconAsset != null) ...[
-            Image.asset(iconAsset!, width: 18, height: 18),
-            const SizedBox(width: 4),
-          ],
-          Text(
-            '$label: $value',
-            textDirection: TextDirection.rtl,
-            style: const TextStyle(
-              color: Color(0xFFFFF6CC),
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Decorative gold swallowtail ribbon banner for overlay headers.
-class _RibbonHeader extends StatelessWidget {
-  const _RibbonHeader({required this.title, this.width = 270});
-  final String title;
-  final double width;
-
-  @override
-  Widget build(BuildContext context) {
-    final height = width * (171 / 616);
-    return SizedBox(
-      width: width,
-      height: height,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Image.asset(
-            'assets/images/ui_banner_ribbon.png',
-            width: width,
-            height: height,
-            fit: BoxFit.contain,
-          ),
-          Padding(
-            padding: EdgeInsets.only(bottom: height * 0.14),
-            child: Text(
-              title,
-              textDirection: TextDirection.rtl,
-              style: const TextStyle(
-                fontSize: 18.5,
-                fontWeight: FontWeight.w900,
-                color: Color(0xFF2B1808),
-                shadows: [
-                  Shadow(
-                    color: Color(0x88FFE6A0),
-                    offset: Offset(0, 1),
-                    blurRadius: 1,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Ornate dark-slate and hammered antique-gold 9-slice panel window.
-class _OverlayCard extends StatelessWidget {
-  const _OverlayCard({
-    required this.child,
-    this.maxWidth = 510,
-    this.bannerTitle,
-  });
-  final Widget child;
-  final double maxWidth;
-  final String? bannerTitle;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      color: const Color(0xAA0A0D14),
-      alignment: Alignment.center,
-      child: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          child: Stack(
-            alignment: Alignment.topCenter,
-            clipBehavior: Clip.none,
-            children: [
-              Container(
-                margin: EdgeInsets.only(top: bannerTitle != null ? 24 : 0),
-                constraints: BoxConstraints(maxWidth: maxWidth),
-                padding: EdgeInsets.fromLTRB(
-                  28,
-                  bannerTitle != null ? 36 : 24,
-                  28,
-                  22,
-                ),
-                decoration: const BoxDecoration(
-                  image: DecorationImage(
-                    image: AssetImage('assets/images/ui_panel_frame.png'),
-                    centerSlice: Rect.fromLTRB(120, 120, 462, 462),
-                    fit: BoxFit.fill,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black87,
-                      blurRadius: 28,
-                      offset: Offset(0, 10),
-                    ),
-                  ],
-                ),
-                child: child,
-              ),
-              if (bannerTitle != null)
-                Positioned(
-                  top: -8,
-                  child: _RibbonHeader(title: bannerTitle!, width: 268),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Crafted fantasy beveled button using 9-slice gold or slate-iron textures.
-class _GoldButton extends StatefulWidget {
-  const _GoldButton({
+class _RpgButton extends StatefulWidget {
+  const _RpgButton({
     required this.label,
     required this.onTap,
     this.primary = true,
-    this.haptics = true,
     this.enabled = true,
+    this.haptics = true,
+    this.icon,
     this.iconAsset,
+    this.compact = false,
   });
   final String label;
   final VoidCallback onTap;
   final bool primary;
-  final bool haptics;
   final bool enabled;
+  final bool haptics;
+  final IconData? icon;
   final String? iconAsset;
+  final bool compact;
 
   @override
-  State<_GoldButton> createState() => _GoldButtonState();
+  State<_RpgButton> createState() => _RpgButtonState();
 }
 
-class _GoldButtonState extends State<_GoldButton> {
+class _RpgButtonState extends State<_RpgButton> {
   bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
-    final isGold = widget.primary && widget.enabled;
-    final asset = isGold
-        ? 'assets/images/ui_btn_gold.png'
-        : 'assets/images/ui_btn_slate.png';
-    final slice = isGold
-        ? const Rect.fromLTRB(48, 36, 462, 118)
-        : const Rect.fromLTRB(48, 36, 458, 117);
-
+    final activeGold = widget.primary && widget.enabled;
     return GestureDetector(
       onTapDown: widget.enabled ? (_) => setState(() => _pressed = true) : null,
       onTapUp: widget.enabled ? (_) => setState(() => _pressed = false) : null,
@@ -651,25 +614,47 @@ class _GoldButtonState extends State<_GoldButton> {
             }
           : null,
       child: AnimatedScale(
-        scale: _pressed ? 0.94 : 1.0,
-        duration: const Duration(milliseconds: 60),
+        scale: _pressed ? 0.95 : 1.0,
+        duration: const Duration(milliseconds: 65),
         child: Opacity(
-          opacity: widget.enabled ? 1.0 : 0.48,
+          opacity: widget.enabled ? 1.0 : 0.45,
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+            padding: EdgeInsets.symmetric(
+              horizontal: widget.compact ? 14 : 20,
+              vertical: widget.compact ? 8 : 11,
+            ),
             decoration: BoxDecoration(
-              image: DecorationImage(
-                image: AssetImage(asset),
-                centerSlice: slice,
-                fit: BoxFit.fill,
+              gradient: activeGold
+                  ? const LinearGradient(
+                      colors: [Color(0xFFFAD874), Color(0xFFD99A2E)],
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                    )
+                  : const LinearGradient(
+                      colors: [Color(0xFF232C3D), Color(0xFF171D28)],
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                    ),
+              borderRadius: BorderRadius.circular(11),
+              border: Border.all(
+                color: activeGold
+                    ? const Color(0xFFFFEAB0)
+                    : _UiTheme.line,
+                width: activeGold ? 1.4 : 1.1,
               ),
-              boxShadow: _pressed
-                  ? null
+              boxShadow: activeGold && !_pressed
+                  ? const [
+                      BoxShadow(
+                        color: Color(0x44FAD158),
+                        blurRadius: 14,
+                        offset: Offset(0, 4),
+                      ),
+                    ]
                   : const [
                       BoxShadow(
-                        color: Colors.black54,
+                        color: Color(0x55000000),
                         blurRadius: 6,
-                        offset: Offset(0, 3),
+                        offset: Offset(0, 2),
                       ),
                     ],
             ),
@@ -678,32 +663,26 @@ class _GoldButtonState extends State<_GoldButton> {
               children: [
                 if (widget.iconAsset != null) ...[
                   Image.asset(widget.iconAsset!, width: 17, height: 17),
-                  const SizedBox(width: 5),
+                  const SizedBox(width: 6),
+                ] else if (widget.icon != null) ...[
+                  Icon(
+                    widget.icon,
+                    size: 16,
+                    color: activeGold
+                        ? const Color(0xFF241505)
+                        : _UiTheme.gold,
+                  ),
+                  const SizedBox(width: 6),
                 ],
                 Text(
                   widget.label,
                   textDirection: TextDirection.rtl,
                   style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w900,
-                    color: isGold
-                        ? const Color(0xFF281607)
-                        : const Color(0xFFFFF6CC),
-                    shadows: isGold
-                        ? const [
-                            Shadow(
-                              color: Color(0x66FFEAA8),
-                              offset: Offset(0, 1),
-                              blurRadius: 1,
-                            ),
-                          ]
-                        : const [
-                            Shadow(
-                              color: Colors.black87,
-                              offset: Offset(0, 1),
-                              blurRadius: 2,
-                            ),
-                          ],
+                    fontSize: widget.compact ? 12 : 13.5,
+                    fontWeight: FontWeight.w800,
+                    color: activeGold
+                        ? const Color(0xFF241505)
+                        : _UiTheme.cream,
                   ),
                 ),
               ],
@@ -715,118 +694,719 @@ class _GoldButtonState extends State<_GoldButton> {
   }
 }
 
-class _TitleOverlay extends StatelessWidget {
-  const _TitleOverlay({required this.game});
+/// Full-bleed dark-glass modal shell with fixed header bar and scrollable body.
+class _GlassModal extends StatelessWidget {
+  const _GlassModal({
+    required this.title,
+    required this.body,
+    required this.onBack,
+    this.trailing,
+    this.maxWidth = 760,
+  });
+  final String title;
+  final Widget body;
+  final VoidCallback onBack;
+  final Widget? trailing;
+  final double maxWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    return BackdropFilter(
+      filter: ImageFilter.blur(sigmaX: 7, sigmaY: 7),
+      child: Container(
+        color: const Color(0x99070A10),
+        alignment: Alignment.center,
+        child: SafeArea(
+          child: Container(
+            constraints: BoxConstraints(maxWidth: maxWidth, maxHeight: 420),
+            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            decoration: BoxDecoration(
+              color: _UiTheme.panel,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: _UiTheme.line, width: 1.4),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0xAA000000),
+                  blurRadius: 30,
+                  offset: Offset(0, 12),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Fixed Top Header Bar
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
+                  decoration: const BoxDecoration(
+                    color: Color(0x660B0F17),
+                    borderRadius: BorderRadius.vertical(
+                      top: Radius.circular(17),
+                    ),
+                    border: Border(
+                      bottom: BorderSide(color: _UiTheme.line, width: 1),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Material(
+                        color: const Color(0x22FFFFFF),
+                        borderRadius: BorderRadius.circular(10),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: onBack,
+                          child: const Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.arrow_back_rounded,
+                                  color: _UiTheme.cream,
+                                  size: 16,
+                                ),
+                                SizedBox(width: 4),
+                                Text(
+                                  'رجوع',
+                                  textDirection: TextDirection.rtl,
+                                  style: TextStyle(
+                                    color: _UiTheme.cream,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      if (trailing != null) trailing!,
+                      const Spacer(),
+                      Text(
+                        title,
+                        textDirection: TextDirection.rtl,
+                        style: const TextStyle(
+                          color: _UiTheme.gold,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                // Scrollable Content Area
+                Flexible(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(14),
+                    child: body,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ============================================================================
+// MODERN FULL-BLEED TITLE SCREEN (Shows Live World + Clean Dock)
+// ============================================================================
+
+class _TitleScreen extends StatefulWidget {
+  const _TitleScreen({required this.game});
+  final RuinsGame game;
+
+  @override
+  State<_TitleScreen> createState() => _TitleScreenState();
+}
+
+class _TitleScreenState extends State<_TitleScreen> {
+  bool _showStages = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final game = widget.game;
+    final labels = ['أطلال الشروق', 'الغابة', 'الأسوار', 'حلبة الزعيم'];
+
+    return Stack(
+      children: [
+        // Cinematic gradient vignette letting the live game world shine through!
+        Positioned.fill(
+          child: IgnorePointer(
+            child: Container(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
+                  colors: [
+                    Color(0xD80A0E16),
+                    Color(0x880A0E16),
+                    Color(0x280A0E16),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Top Bar: Player Coins, Level & Quick Stats
+                Row(
+                  children: [
+                    _ResourcePill(
+                      value: 'Lv.${game.heroLevel}',
+                      iconData: Icons.shield_rounded,
+                      accent: _UiTheme.gold,
+                    ),
+                    const SizedBox(width: 8),
+                    _ResourcePill(
+                      value: '${game.bankCoins}',
+                      iconAsset: 'assets/images/ui_icon_coin.png',
+                      accent: _UiTheme.gold,
+                    ),
+                    const SizedBox(width: 8),
+                    _ResourcePill(
+                      value: '${game.unlockedAchievements.length}/6',
+                      iconAsset: 'assets/images/ui_icon_ach_unlocked.png',
+                      accent: _UiTheme.cyan,
+                    ),
+                    const Spacer(),
+                    if (game.bestScore > 0)
+                      _ResourcePill(
+                        value: 'أعلى رقم: ${game.bestScore}',
+                        iconData: Icons.emoji_events_rounded,
+                        accent: _UiTheme.muted,
+                      ),
+                  ],
+                ),
+                const Spacer(),
+                // Main Hero Title & Primary CTAs (Left/Start anchored)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    // Right visual: subtle hero portrait standing proud on the open canvas
+                    Expanded(
+                      flex: 5,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Image.asset(
+                                'assets/images/emblem.png',
+                                width: 52,
+                                height: 52,
+                              ),
+                              const SizedBox(width: 10),
+                              const Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'أطلال الشروق',
+                                    textDirection: TextDirection.rtl,
+                                    style: TextStyle(
+                                      fontSize: 34,
+                                      height: 1.05,
+                                      fontWeight: FontWeight.w900,
+                                      color: _UiTheme.gold,
+                                      shadows: [
+                                        Shadow(
+                                          color: Color(0xAA000000),
+                                          blurRadius: 16,
+                                          offset: Offset(0, 4),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Text(
+                                    'SUNLIT RUINS • ACTION RPG',
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      letterSpacing: 2.6,
+                                      fontWeight: FontWeight.w600,
+                                      color: _UiTheme.muted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          Wrap(
+                            spacing: 10,
+                            runSpacing: 8,
+                            children: [
+                              _RpgButton(
+                                label: 'ابدأ المغامرة',
+                                icon: Icons.play_arrow_rounded,
+                                haptics: game.hapticsEnabled,
+                                onTap: () => game.startNewGame(levelIndex: 0),
+                              ),
+                              _RpgButton(
+                                label: 'عالم عشوائي ∞',
+                                primary: false,
+                                icon: Icons.all_inclusive_rounded,
+                                haptics: game.hapticsEnabled,
+                                onTap: () => game.startNewGame(
+                                  levelIndex: 0,
+                                  customSeed:
+                                      DateTime.now().millisecondsSinceEpoch %
+                                          99999,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 3,
+                      child: Align(
+                        alignment: Alignment.bottomRight,
+                        child: Opacity(
+                          opacity: 0.94,
+                          child: Image.asset(
+                            'assets/images/hero_portrait_rpg.png',
+                            height: 195,
+                            fit: BoxFit.contain,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                // Clean Bottom Navigation Dock
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xCC0D121B),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: _UiTheme.line, width: 1.1),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      _DockItem(
+                        label: 'البطل والمعدات',
+                        iconAsset: 'assets/images/eq_armor_paladin.png',
+                        onTap: () =>
+                            game.openCharacter(returnTo: GamePhase.title),
+                      ),
+                      _DockItem(
+                        label: 'متجر التطوير',
+                        iconAsset: 'assets/images/ui_icon_sword.png',
+                        onTap: () => game.openShop(returnTo: GamePhase.title),
+                      ),
+                      _DockItem(
+                        label: 'المراحل',
+                        iconData: Icons.map_rounded,
+                        active: _showStages,
+                        onTap: () =>
+                            setState(() => _showStages = !_showStages),
+                      ),
+                      _DockItem(
+                        label: 'الإنجازات',
+                        iconAsset: 'assets/images/ui_icon_ach_unlocked.png',
+                        onTap: game.openAchievements,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        // Slide-out Clean Stage Select Modal
+        if (_showStages)
+          _GlassModal(
+            title: 'اختيار المرحلة',
+            maxWidth: 600,
+            onBack: () => setState(() => _showStages = false),
+            body: Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              alignment: WrapAlignment.center,
+              children: List.generate(4, (i) {
+                return GestureDetector(
+                  onTap: () => game.startNewGame(levelIndex: i),
+                  child: Container(
+                    width: 126,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 14,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _UiTheme.card,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: _UiTheme.line, width: 1.3),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '${i + 1}',
+                          style: const TextStyle(
+                            color: _UiTheme.gold,
+                            fontSize: 22,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          labels[i],
+                          textDirection: TextDirection.rtl,
+                          style: const TextStyle(
+                            color: _UiTheme.cream,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        _StarsRow(
+                          stars: game.getStarsForStage(i + 1),
+                          size: 16,
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _DockItem extends StatelessWidget {
+  const _DockItem({
+    required this.label,
+    required this.onTap,
+    this.iconAsset,
+    this.iconData,
+    this.active = false,
+  });
+  final String label;
+  final VoidCallback onTap;
+  final String? iconAsset;
+  final IconData? iconData;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: active ? const Color(0x33F5C85B) : Colors.transparent,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (iconAsset != null)
+              Image.asset(iconAsset!, width: 22, height: 22)
+            else if (iconData != null)
+              Icon(iconData, color: _UiTheme.gold, size: 21),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              textDirection: TextDirection.rtl,
+              style: TextStyle(
+                color: active ? _UiTheme.gold : _UiTheme.cream,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ============================================================================
+// CHARACTER SHEET & EQUIPMENT MODAL
+// ============================================================================
+
+class _CharacterModal extends StatelessWidget {
+  const _CharacterModal({required this.game});
   final RuinsGame game;
 
   @override
   Widget build(BuildContext context) {
-    final labels = ['أطلال الشروق', 'الغابة', 'الأسوار', 'الزعيم'];
-    return _OverlayCard(
-      maxWidth: 550,
-      bannerTitle: 'أطلال الشروق',
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+    final xpPct = (game.heroXp / game.xpToNextLevel).clamp(0.0, 1.0);
+    return _GlassModal(
+      title: 'لوحة البطل والمعدات',
+      maxWidth: 780,
+      onBack: game.closeSubOverlay,
+      trailing: _ResourcePill(
+        value: '${game.bankCoins}',
+        iconAsset: 'assets/images/ui_icon_coin.png',
+      ),
+      body: Column(
         children: [
-          Image.asset('assets/images/emblem.png', width: 58, height: 58),
-          const Text(
-            'SUNLIT RUINS • v9.0',
-            style: TextStyle(
-              fontSize: 10.5,
-              letterSpacing: 2.4,
-              color: Color(0xFFEAE2C9),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 8,
-            runSpacing: 5,
-            alignment: WrapAlignment.center,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _StatChip(
-                label: 'المستوى',
-                value: '${game.heroLevel}',
-                iconAsset: 'assets/images/ui_icon_sword.png',
-              ),
-              _StatChip(
-                label: 'الرصيد',
-                value: '${game.bankCoins}',
-                iconAsset: 'assets/images/ui_icon_coin.png',
-              ),
-              if (game.bestScore > 0)
-                _StatChip(label: 'أعلى رقم', value: '${game.bestScore}'),
-              if (game.highestStage > 1)
-                _StatChip(label: 'أبعد مرحلة', value: '${game.highestStage}'),
-              _StatChip(
-                label: 'الإنجازات',
-                value: '${game.unlockedAchievements.length}/6',
-                iconAsset: 'assets/images/ui_icon_ach_unlocked.png',
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            alignment: WrapAlignment.center,
-            children: [
-              _GoldButton(
-                label: 'ابدأ المغامرة',
-                haptics: game.hapticsEnabled,
-                onTap: () => game.startNewGame(levelIndex: 0),
-              ),
-              _GoldButton(
-                label: 'عالم عشوائي ∞',
-                primary: false,
-                haptics: game.hapticsEnabled,
-                onTap: () => game.startNewGame(
-                  levelIndex: 0,
-                  customSeed: DateTime.now().millisecondsSinceEpoch % 99999,
+              // Left Column: Portrait + Level/XP + 4 Equipped Slots
+              Expanded(
+                flex: 5,
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: _UiTheme.card,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: _UiTheme.line),
+                  ),
+                  child: Column(
+                    children: [
+                      Image.asset(
+                        'assets/images/hero_portrait_rpg.png',
+                        height: 112,
+                        fit: BoxFit.contain,
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            '${game.heroXp}/${game.xpToNextLevel} XP',
+                            style: const TextStyle(
+                              color: _UiTheme.muted,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          Text(
+                            'المستوى ${game.heroLevel}',
+                            textDirection: TextDirection.rtl,
+                            style: const TextStyle(
+                              color: _UiTheme.gold,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: LinearProgressIndicator(
+                          value: xpPct,
+                          minHeight: 7,
+                          backgroundColor: const Color(0x33FFFFFF),
+                          valueColor: const AlwaysStoppedAnimation<Color>(
+                            _UiTheme.gold,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: [
+                          _EquipSlotTile(
+                            label: 'سلاح',
+                            item: findGearById(
+                              game.equippedGear[GearSlot.weapon],
+                            ),
+                            onTap: null,
+                          ),
+                          _EquipSlotTile(
+                            label: 'درع',
+                            item: findGearById(
+                              game.equippedGear[GearSlot.armor],
+                            ),
+                            onTap: () => game.unequipSlot(GearSlot.armor),
+                          ),
+                          _EquipSlotTile(
+                            label: 'حذاء',
+                            item: findGearById(
+                              game.equippedGear[GearSlot.boots],
+                            ),
+                            onTap: () => game.unequipSlot(GearSlot.boots),
+                          ),
+                          _EquipSlotTile(
+                            label: 'تعويذة',
+                            item: findGearById(
+                              game.equippedGear[GearSlot.relic],
+                            ),
+                            onTap: () => game.unequipSlot(GearSlot.relic),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
-              _GoldButton(
-                label: 'لوحة البطل',
-                primary: false,
-                iconAsset: 'assets/images/eq_armor_paladin.png',
-                haptics: game.hapticsEnabled,
-                onTap: () => game.openCharacter(returnTo: GamePhase.title),
-              ),
-              _GoldButton(
-                label: 'متجر التطوير',
-                primary: false,
-                iconAsset: 'assets/images/ui_icon_sword.png',
-                haptics: game.hapticsEnabled,
-                onTap: () => game.openShop(returnTo: GamePhase.title),
-              ),
-              _GoldButton(
-                label: 'الإنجازات',
-                primary: false,
-                iconAsset: 'assets/images/ui_icon_ach_unlocked.png',
-                haptics: game.hapticsEnabled,
-                onTap: game.openAchievements,
+              const SizedBox(width: 12),
+              // Right Column: Live Computed Stats
+              Expanded(
+                flex: 4,
+                child: Column(
+                  children: [
+                    _StatRowTile(
+                      label: 'قوة الهجوم',
+                      value: '${game.totalAttackPower}',
+                      color: _UiTheme.gold,
+                    ),
+                    _StatRowTile(
+                      label: 'القلوب القصوى',
+                      value: '${game.totalMaxHp}',
+                      color: _UiTheme.red,
+                    ),
+                    _StatRowTile(
+                      label: 'الطاقة القصوى',
+                      value: '${game.totalMaxStamina}',
+                      color: _UiTheme.cyan,
+                    ),
+                    _StatRowTile(
+                      label: 'سرعة الحركة',
+                      value: '${game.totalMoveSpeed}',
+                      color: _UiTheme.green,
+                    ),
+                    _StatRowTile(
+                      label: 'مدى الجذب',
+                      value: '${game.totalMagnetRange}',
+                      color: const Color(0xFFD5A6FF),
+                    ),
+                    _StatRowTile(
+                      label: 'انتظار الاندفاع',
+                      value: '${game.totalDashCooldown.toStringAsFixed(2)}s',
+                      color: const Color(0xFF90E8E7),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 14),
+          const Align(
+            alignment: Alignment.centerRight,
+            child: Text(
+              'المعدات والأسلحة المتاحة',
+              textDirection: TextDirection.rtl,
+              style: TextStyle(
+                color: _UiTheme.gold,
+                fontSize: 13.5,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
           Wrap(
-            spacing: 6,
-            runSpacing: 6,
+            spacing: 8,
+            runSpacing: 8,
             alignment: WrapAlignment.center,
-            children: List.generate(4, (i) {
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _GoldButton(
-                    label: '${i + 1}. ${labels[i]}',
-                    primary: false,
-                    haptics: game.hapticsEnabled,
-                    onTap: () => game.startNewGame(levelIndex: i),
+            children: kAllGearItems.map((item) {
+              final owned = game.ownedGearIds.contains(item.id);
+              final equipped = game.equippedGear[item.slot] == item.id;
+              final canAfford = game.bankCoins >= item.cost;
+              return Container(
+                width: 344,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: equipped ? _UiTheme.cardActive : _UiTheme.card,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: equipped
+                        ? item.rarityColor
+                        : item.rarityColor.withValues(alpha: 0.35),
+                    width: equipped ? 1.6 : 1.0,
                   ),
-                  const SizedBox(height: 2),
-                  _StarsRow(stars: game.getStarsForStage(i + 1), size: 14),
-                ],
+                ),
+                child: Row(
+                  children: [
+                    _RpgButton(
+                      label: equipped
+                          ? 'مُرتدى'
+                          : (owned ? 'ارتداء' : '${item.cost}'),
+                      iconAsset: (equipped || owned)
+                          ? null
+                          : 'assets/images/ui_icon_coin.png',
+                      compact: true,
+                      primary: !equipped && (owned || canAfford),
+                      enabled: !equipped && (owned || canAfford),
+                      haptics: game.hapticsEnabled,
+                      onTap: () => owned
+                          ? game.equipGear(item.id)
+                          : game.buyGear(item.id),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            item.name,
+                            textDirection: TextDirection.rtl,
+                            style: TextStyle(
+                              color: item.rarityColor,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          Text(
+                            '${item.slotLabel} • ${item.rarityLabel}',
+                            textDirection: TextDirection.rtl,
+                            style: const TextStyle(
+                              color: _UiTheme.muted,
+                              fontSize: 10.2,
+                            ),
+                          ),
+                          Text(
+                            item.statsSummary,
+                            textDirection: TextDirection.rtl,
+                            style: const TextStyle(
+                              color: _UiTheme.cream,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Container(
+                      width: 46,
+                      height: 46,
+                      padding: const EdgeInsets.all(5),
+                      decoration: BoxDecoration(
+                        color: const Color(0xAA0C1018),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: item.rarityColor.withValues(alpha: 0.55),
+                        ),
+                      ),
+                      child: Image.asset(item.iconAsset, fit: BoxFit.contain),
+                    ),
+                  ],
+                ),
               );
-            }),
+            }).toList(),
           ),
         ],
       ),
@@ -834,8 +1414,113 @@ class _TitleOverlay extends StatelessWidget {
   }
 }
 
-class _ShopOverlay extends StatelessWidget {
-  const _ShopOverlay({required this.game});
+class _EquipSlotTile extends StatelessWidget {
+  const _EquipSlotTile({
+    required this.label,
+    required this.item,
+    required this.onTap,
+  });
+  final String label;
+  final GearItem? item;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 52,
+            height: 52,
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: const Color(0xCC0D121B),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: item != null
+                    ? item!.rarityColor
+                    : const Color(0x33EAE2C9),
+                width: item != null ? 1.5 : 1.0,
+              ),
+            ),
+            child: item != null
+                ? Image.asset(item!.iconAsset, fit: BoxFit.contain)
+                : const Icon(
+                    Icons.add_rounded,
+                    color: Color(0x44EAE2C9),
+                    size: 18,
+                  ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            label,
+            textDirection: TextDirection.rtl,
+            style: TextStyle(
+              color: item != null ? item!.rarityColor : _UiTheme.muted,
+              fontSize: 10,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatRowTile extends StatelessWidget {
+  const _StatRowTile({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+  final String label;
+  final String value;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      decoration: BoxDecoration(
+        color: _UiTheme.card,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withValues(alpha: 0.25)),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            value,
+            style: TextStyle(
+              color: color,
+              fontSize: 14,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          Text(
+            label,
+            textDirection: TextDirection.rtl,
+            style: const TextStyle(
+              color: _UiTheme.cream,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ============================================================================
+// UPGRADE SHOP MODAL
+// ============================================================================
+
+class _ShopModal extends StatelessWidget {
+  const _ShopModal({required this.game});
   final RuinsGame game;
 
   @override
@@ -872,7 +1557,7 @@ class _ShopOverlay extends StatelessWidget {
         id: 'agility',
         iconAsset: 'assets/images/ui_icon_agility.png',
         title: 'رشاقة الرياح',
-        desc: 'يزيد سرعة الجري ويقلل انتظار الاندفاع',
+        desc: 'يزيد سرعة الجري ويختصر انتظار الاندفاع',
         level: game.agilityLevel,
         maxLevel: 3,
         cost: game.agilityCost,
@@ -888,328 +1573,278 @@ class _ShopOverlay extends StatelessWidget {
       ),
     ];
 
-    return _OverlayCard(
-      maxWidth: 560,
-      bannerTitle: 'متجر التطوير',
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              _StatChip(
-                label: 'الرصيد المتاح',
-                value: '${game.bankCoins}',
-                iconAsset: 'assets/images/ui_icon_coin.png',
+    return _GlassModal(
+      title: 'متجر التطوير',
+      maxWidth: 660,
+      onBack: game.closeSubOverlay,
+      trailing: _ResourcePill(
+        value: '${game.bankCoins}',
+        iconAsset: 'assets/images/ui_icon_coin.png',
+      ),
+      body: Column(
+        children: items.map((it) {
+          final isMax = it.level >= it.maxLevel;
+          final canAfford = !isMax && game.bankCoins >= it.cost;
+          return Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            decoration: BoxDecoration(
+              color: _UiTheme.card,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: isMax ? _UiTheme.lineStrong : _UiTheme.line,
               ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          ...items.map((it) {
-            final isMax = it.level >= it.maxLevel;
-            final canAfford = !isMax && game.bankCoins >= it.cost;
-            return Container(
-              margin: const EdgeInsets.only(bottom: 7),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: const Color(0xBB12161E),
-                borderRadius: BorderRadius.circular(11),
-                border: Border.all(
-                  color: isMax
-                      ? const Color(0xAAFAD158)
-                      : const Color(0x55EAB24E),
-                  width: 1.2,
+            ),
+            child: Row(
+              children: [
+                _RpgButton(
+                  label: isMax ? 'مكتمل' : '${it.cost}',
+                  iconAsset: isMax ? null : 'assets/images/ui_icon_coin.png',
+                  compact: true,
+                  primary: canAfford,
+                  enabled: canAfford,
+                  haptics: game.hapticsEnabled,
+                  onTap: () => game.buyUpgrade(it.id),
                 ),
-              ),
-              child: Row(
-                children: [
-                  _GoldButton(
-                    label: isMax ? 'مكتمل' : '${it.cost}',
-                    iconAsset: isMax ? null : 'assets/images/ui_icon_coin.png',
-                    primary: canAfford,
-                    enabled: canAfford,
-                    haptics: game.hapticsEnabled,
-                    onTap: () => game.buyUpgrade(it.id),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          '${it.title} (${it.level}/${it.maxLevel})',
-                          textDirection: TextDirection.rtl,
-                          style: const TextStyle(
-                            color: Color(0xFFFFF6CC),
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.bold,
-                          ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        '${it.title}  (${it.level}/${it.maxLevel})',
+                        textDirection: TextDirection.rtl,
+                        style: const TextStyle(
+                          color: _UiTheme.cream,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.bold,
                         ),
-                        Text(
-                          it.desc,
-                          textDirection: TextDirection.rtl,
-                          style: const TextStyle(
-                            color: Color(0xBBEAE2C9),
-                            fontSize: 11.2,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: List.generate(it.maxLevel, (p) {
-                            final filled = p < it.level;
-                            return Container(
-                              width: 18,
-                              height: 5,
-                              margin: const EdgeInsets.only(left: 3),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(3),
-                                color: filled
-                                    ? const Color(0xFFFAD158)
-                                    : const Color(0x44EAE2C9),
-                              ),
-                            );
-                          }),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Container(
-                    width: 48,
-                    height: 48,
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: const Color(0xAA0C0F16),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: const Color(0x66EAB24E),
                       ),
-                    ),
-                    child: Image.asset(it.iconAsset, fit: BoxFit.contain),
+                      Text(
+                        it.desc,
+                        textDirection: TextDirection.rtl,
+                        style: const TextStyle(
+                          color: _UiTheme.muted,
+                          fontSize: 11.2,
+                        ),
+                      ),
+                      const SizedBox(height: 5),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: List.generate(it.maxLevel, (p) {
+                          return Container(
+                            width: 24,
+                            height: 5,
+                            margin: const EdgeInsets.only(left: 4),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(3),
+                              color: p < it.level
+                                  ? _UiTheme.gold
+                                  : const Color(0x33FFFFFF),
+                            ),
+                          );
+                        }),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            );
-          }),
-          const SizedBox(height: 6),
-          _GoldButton(
-            label: 'رجوع',
-            primary: false,
-            haptics: game.hapticsEnabled,
-            onTap: game.closeSubOverlay,
-          ),
-        ],
+                ),
+                const SizedBox(width: 12),
+                Container(
+                  width: 48,
+                  height: 48,
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: const Color(0xAA0C1018),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: _UiTheme.line),
+                  ),
+                  child: Image.asset(it.iconAsset, fit: BoxFit.contain),
+                ),
+              ],
+            ),
+          );
+        }).toList(),
       ),
     );
   }
 }
 
-class _AchievementsOverlay extends StatelessWidget {
-  const _AchievementsOverlay({required this.game});
+// ============================================================================
+// ACHIEVEMENTS MODAL
+// ============================================================================
+
+class _AchievementsModal extends StatelessWidget {
+  const _AchievementsModal({required this.game});
   final RuinsGame game;
 
   @override
   Widget build(BuildContext context) {
-    const achievements = [
-      (
-        id: 'stage1',
-        title: 'الخطوة الأولى',
-        desc: 'أكمل المرحلة الأولى في أطلال الشروق',
-      ),
-      (
-        id: 'slayer',
-        title: 'صائد الوحوش',
-        desc: 'اهزم 15 عدواً في مجموع رحلاتك',
-      ),
-      (
-        id: 'combo',
-        title: 'مقاتل متسلسل',
-        desc: 'حقق كومبو متواصل يصل إلى x6',
-      ),
-      (
-        id: 'rich',
-        title: 'جامع الكنوز',
-        desc: 'اجمع 150 عملة إجمالية عبر مغامراتك',
-      ),
-      (
-        id: 'boss',
-        title: 'قاهر الزعيم',
-        desc: 'انتصر على زعيم الحلبة لأول مرة',
-      ),
-      (
-        id: 'upgrade',
-        title: 'بداية التطوير',
-        desc: 'اشترِ أول ترقية من متجر التطوير',
-      ),
+    const list = [
+      (id: 'stage1', title: 'الخطوة الأولى', desc: 'أكمل المرحلة الأولى'),
+      (id: 'slayer', title: 'صائد الوحوش', desc: 'اهزم 15 عدواً'),
+      (id: 'combo', title: 'مقاتل متسلسل', desc: 'حقق كومبو x6'),
+      (id: 'rich', title: 'جامع الكنوز', desc: 'اجمع 150 عملة إجمالية'),
+      (id: 'boss', title: 'قاهر الزعيم', desc: 'اهزم زعيم الحلبة'),
+      (id: 'upgrade', title: 'بداية التطوير', desc: 'اشترِ أول ترقية أو معدة'),
     ];
-
     final unlocked = game.unlockedAchievements;
-    return _OverlayCard(
-      maxWidth: 560,
-      bannerTitle: 'الإنجازات',
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+
+    return _GlassModal(
+      title: 'الإنجازات',
+      maxWidth: 620,
+      onBack: game.closeSubOverlay,
+      trailing: _ResourcePill(
+        value: '${unlocked.length}/6',
+        iconAsset: 'assets/images/ui_icon_ach_unlocked.png',
+      ),
+      body: Wrap(
+        spacing: 10,
+        runSpacing: 10,
+        alignment: WrapAlignment.center,
+        children: list.map((a) {
+          final done = unlocked.contains(a.id);
+          return Container(
+            width: 274,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: done ? _UiTheme.cardActive : _UiTheme.card,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: done ? _UiTheme.gold : _UiTheme.line,
+                width: done ? 1.5 : 1.0,
+              ),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        a.title,
+                        textDirection: TextDirection.rtl,
+                        style: TextStyle(
+                          color: done ? _UiTheme.cream : _UiTheme.muted,
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      Text(
+                        a.desc,
+                        textDirection: TextDirection.rtl,
+                        style: const TextStyle(
+                          color: _UiTheme.muted,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Image.asset(
+                  done
+                      ? 'assets/images/ui_icon_ach_unlocked.png'
+                      : 'assets/images/ui_icon_ach_locked.png',
+                  width: 36,
+                  height: 36,
+                ),
+              ],
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+}
+
+// ============================================================================
+// PAUSE, LEVEL CLEAR, VICTORY & GAME OVER MODALS
+// ============================================================================
+
+class _PauseModal extends StatelessWidget {
+  const _PauseModal({required this.game});
+  final RuinsGame game;
+
+  @override
+  Widget build(BuildContext context) {
+    return _GlassModal(
+      title: 'إيقاف مؤقت',
+      maxWidth: 520,
+      onBack: game.togglePause,
+      trailing: _ResourcePill(
+        value: 'المرحلة ${game.stageNumber}',
+        iconData: Icons.flag_rounded,
+      ),
+      body: Column(
         children: [
-          _StatChip(
-            label: 'المكتملة',
-            value: '${unlocked.length}/6',
-            iconAsset: 'assets/images/ui_icon_ach_unlocked.png',
-          ),
-          const SizedBox(height: 10),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             alignment: WrapAlignment.center,
-            children: achievements.map((a) {
-              final done = unlocked.contains(a.id);
-              return Container(
-                width: 236,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                decoration: BoxDecoration(
-                  color: done
-                      ? const Color(0xCC2A281A)
-                      : const Color(0xAA12161E),
-                  borderRadius: BorderRadius.circular(11),
-                  border: Border.all(
-                    color: done
-                        ? const Color(0xFFFAD158)
-                        : const Color(0x44EAE2C9),
-                    width: done ? 1.5 : 1.0,
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            a.title,
-                            textDirection: TextDirection.rtl,
-                            style: TextStyle(
-                              color: done
-                                  ? const Color(0xFFFFF6CC)
-                                  : const Color(0xAAEAE2C9),
-                              fontSize: 13,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          Text(
-                            a.desc,
-                            textDirection: TextDirection.rtl,
-                            style: const TextStyle(
-                              color: Color(0x99EAE2C9),
-                              fontSize: 10.8,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Image.asset(
-                      done
-                          ? 'assets/images/ui_icon_ach_unlocked.png'
-                          : 'assets/images/ui_icon_ach_locked.png',
-                      width: 36,
-                      height: 36,
-                      fit: BoxFit.contain,
-                    ),
-                  ],
-                ),
-              );
-            }).toList(),
-          ),
-          const SizedBox(height: 10),
-          _GoldButton(
-            label: 'رجوع',
-            primary: false,
-            haptics: game.hapticsEnabled,
-            onTap: game.closeSubOverlay,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PauseOverlay extends StatelessWidget {
-  const _PauseOverlay({required this.game});
-  final RuinsGame game;
-
-  @override
-  Widget build(BuildContext context) {
-    return _OverlayCard(
-      bannerTitle: 'إيقاف مؤقت',
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            game.runSeed != null
-                ? 'المرحلة ${game.stageNumber} • بذرة العالم: ${game.runSeed}'
-                : 'المرحلة ${game.stageNumber}',
-            textDirection: TextDirection.rtl,
-            style: const TextStyle(color: Color(0xCCEAE2C9), fontSize: 12),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            alignment: WrapAlignment.center,
             children: [
-              _GoldButton(
+              _RpgButton(
                 label: 'الاهتزاز: ${game.hapticsEnabled ? "مفعّل" : "مغلق"}',
                 primary: false,
+                compact: true,
                 haptics: game.hapticsEnabled,
                 onTap: game.toggleHaptics,
               ),
-              _GoldButton(
+              _RpgButton(
                 label: 'رجّة الشاشة: ${game.reduceShake ? "مخفّضة" : "كاملة"}',
                 primary: false,
+                compact: true,
                 haptics: game.hapticsEnabled,
                 onTap: game.toggleReduceShake,
               ),
-              _GoldButton(
+              _RpgButton(
                 label: 'شفافية الأزرار: ${(game.controlsOpacity * 100).round()}%',
                 primary: false,
+                compact: true,
                 haptics: game.hapticsEnabled,
                 onTap: game.toggleControlsOpacity,
               ),
-              _GoldButton(
+              _RpgButton(
                 label: 'حجم العصا: ${game.joystickSize > 140 ? "كبير" : "مدمج"}',
                 primary: false,
+                compact: true,
                 haptics: game.hapticsEnabled,
                 onTap: game.toggleJoystickSize,
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          _GoldButton(
-            label: 'متابعة اللعب',
-            haptics: game.hapticsEnabled,
-            onTap: game.togglePause,
-          ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 16),
           Wrap(
             spacing: 8,
-            runSpacing: 6,
+            runSpacing: 8,
             alignment: WrapAlignment.center,
             children: [
+              _RpgButton(
+                label: 'متابعة اللعب',
+                icon: Icons.play_arrow_rounded,
+                haptics: game.hapticsEnabled,
+                onTap: game.togglePause,
+              ),
+              _RpgButton(
+                label: 'لوحة البطل',
+                primary: false,
+                iconAsset: 'assets/images/eq_armor_paladin.png',
+                haptics: game.hapticsEnabled,
+                onTap: () => game.openCharacter(returnTo: GamePhase.paused),
+              ),
               if (game.hasActiveCheckpoint)
-                _GoldButton(
+                _RpgButton(
                   label: 'نقطة الحفظ',
                   primary: false,
                   haptics: game.hapticsEnabled,
                   onTap: game.retryFromCheckpoint,
                 ),
-              _GoldButton(
-                label: 'إعادة المرحلة',
+              _RpgButton(
+                label: 'إعادة',
                 primary: false,
                 haptics: game.hapticsEnabled,
                 onTap: game.retryLevel,
               ),
-              _GoldButton(
+              _RpgButton(
                 label: 'القائمة',
                 primary: false,
                 haptics: game.hapticsEnabled,
@@ -1223,67 +1858,83 @@ class _PauseOverlay extends StatelessWidget {
   }
 }
 
-class _LevelClearOverlay extends StatelessWidget {
-  const _LevelClearOverlay({required this.game});
+class _ResultModal extends StatelessWidget {
+  const _ResultModal({required this.game, required this.isVictory});
   final RuinsGame game;
+  final bool isVictory;
 
   @override
   Widget build(BuildContext context) {
     final secs = game.levelTime.round();
-    return _OverlayCard(
-      bannerTitle: 'أكملت المرحلة ${game.stageNumber}',
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+    final returnPhase = isVictory ? GamePhase.victory : GamePhase.levelClear;
+    return _GlassModal(
+      title: isVictory
+          ? 'انتصار عظيم!'
+          : 'أكملت المرحلة ${game.stageNumber}',
+      maxWidth: 540,
+      onBack: game.goToTitle,
+      body: Column(
         children: [
-          _StarsRow(stars: game.lastLevelStars, size: 32),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            alignment: WrapAlignment.center,
-            children: [
-              _StatChip(label: 'العملات', value: '${game.score}'),
-              _StatChip(
-                label: 'الرصيد',
-                value: '${game.bankCoins}',
-                iconAsset: 'assets/images/ui_icon_coin.png',
-              ),
-              _StatChip(label: 'مكافأة', value: '+${game.levelCoinsEarned}'),
-              _StatChip(label: 'القتلى', value: '${game.levelKills}'),
-              _StatChip(label: 'أعلى كومبو', value: 'x${game.maxComboThisLevel}'),
-              _StatChip(label: 'الوقت', value: '${secs}ث'),
-            ],
-          ),
-          const SizedBox(height: 12),
+          if (isVictory)
+            Image.asset('assets/images/trophy.png', width: 58, height: 58),
+          _StarsRow(stars: game.lastLevelStars, size: 30),
+          const SizedBox(height: 10),
           Wrap(
             spacing: 8,
             runSpacing: 6,
             alignment: WrapAlignment.center,
             children: [
-              _GoldButton(
-                label: 'المرحلة التالية',
+              _ResourcePill(
+                value: 'الرصيد: ${game.bankCoins}',
+                iconAsset: 'assets/images/ui_icon_coin.png',
+              ),
+              _ResourcePill(
+                value: 'مكافأة: +${game.levelCoinsEarned}',
+                iconData: Icons.add_circle_outline_rounded,
+                accent: _UiTheme.green,
+              ),
+              _ResourcePill(
+                value: 'القتلى: ${game.levelKills}',
+                iconData: Icons.flash_on_rounded,
+                accent: _UiTheme.red,
+              ),
+              _ResourcePill(
+                value: 'كومبو x${game.maxComboThisLevel}',
+                iconData: Icons.bolt_rounded,
+                accent: _UiTheme.cyan,
+              ),
+              _ResourcePill(
+                value: '${secs}ث',
+                iconData: Icons.timer_outlined,
+                accent: _UiTheme.muted,
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            alignment: WrapAlignment.center,
+            children: [
+              _RpgButton(
+                label: isVictory ? 'واصل المغامرة ∞' : 'المرحلة التالية',
+                icon: Icons.arrow_forward_rounded,
                 haptics: game.hapticsEnabled,
                 onTap: game.nextLevel,
               ),
-              _GoldButton(
+              _RpgButton(
                 label: 'لوحة البطل',
                 primary: false,
                 iconAsset: 'assets/images/eq_armor_paladin.png',
                 haptics: game.hapticsEnabled,
-                onTap: () => game.openCharacter(returnTo: GamePhase.levelClear),
+                onTap: () => game.openCharacter(returnTo: returnPhase),
               ),
-              _GoldButton(
-                label: 'متجر التطوير',
+              _RpgButton(
+                label: 'المتجر',
                 primary: false,
                 iconAsset: 'assets/images/ui_icon_sword.png',
                 haptics: game.hapticsEnabled,
-                onTap: () => game.openShop(returnTo: GamePhase.levelClear),
-              ),
-              _GoldButton(
-                label: 'إعادة المرحلة',
-                primary: false,
-                haptics: game.hapticsEnabled,
-                onTap: game.retryLevel,
+                onTap: () => game.openShop(returnTo: returnPhase),
               ),
             ],
           ),
@@ -1293,49 +1944,53 @@ class _LevelClearOverlay extends StatelessWidget {
   }
 }
 
-class _GameOverOverlay extends StatelessWidget {
-  const _GameOverOverlay({required this.game});
+class _GameOverModal extends StatelessWidget {
+  const _GameOverModal({required this.game});
   final RuinsGame game;
 
   @override
   Widget build(BuildContext context) {
-    return _OverlayCard(
-      bannerTitle: 'سقطت في الأطلال',
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+    return _GlassModal(
+      title: 'سقطت في الأطلال',
+      maxWidth: 460,
+      onBack: game.goToTitle,
+      body: Column(
         children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 5,
-            alignment: WrapAlignment.center,
-            children: [
-              _StatChip(
-                label: 'العملات',
-                value: '${game.score}',
-                iconAsset: 'assets/images/ui_icon_coin.png',
-              ),
-              _StatChip(label: 'القتلى', value: '${game.levelKills}'),
-            ],
-          ),
-          const SizedBox(height: 14),
           Wrap(
             spacing: 8,
             runSpacing: 6,
             alignment: WrapAlignment.center,
             children: [
+              _ResourcePill(
+                value: 'العملات: ${game.score}',
+                iconAsset: 'assets/images/ui_icon_coin.png',
+              ),
+              _ResourcePill(
+                value: 'القتلى: ${game.levelKills}',
+                iconData: Icons.flash_on_rounded,
+                accent: _UiTheme.red,
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            alignment: WrapAlignment.center,
+            children: [
               if (game.hasActiveCheckpoint)
-                _GoldButton(
-                  label: 'العودة لنقطة الحفظ',
+                _RpgButton(
+                  label: 'نقطة الحفظ',
                   haptics: game.hapticsEnabled,
                   onTap: game.retryFromCheckpoint,
                 ),
-              _GoldButton(
+              _RpgButton(
                 label: 'حاول مجدداً',
                 primary: !game.hasActiveCheckpoint,
                 haptics: game.hapticsEnabled,
                 onTap: game.retryLevel,
               ),
-              _GoldButton(
+              _RpgButton(
                 label: 'القائمة',
                 primary: false,
                 haptics: game.hapticsEnabled,
@@ -1349,528 +2004,587 @@ class _GameOverOverlay extends StatelessWidget {
   }
 }
 
-class _VictoryOverlay extends StatelessWidget {
-  const _VictoryOverlay({required this.game});
-  final RuinsGame game;
 
-  @override
-  Widget build(BuildContext context) {
-    final secs = game.levelTime.round();
-    return _OverlayCard(
-      bannerTitle: 'انتصار عظيم!',
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Image.asset('assets/images/trophy.png', width: 62, height: 62),
-          _StarsRow(stars: game.lastLevelStars, size: 28),
-          const SizedBox(height: 4),
-          Text(
-            'لقد هزمت زعيم المرحلة ${game.stageNumber}!',
-            textDirection: TextDirection.rtl,
-            style: const TextStyle(color: Color(0xFFEAE2C9), fontSize: 13.5),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            alignment: WrapAlignment.center,
-            children: [
-              _StatChip(label: 'مجموع العملات', value: '${game.score}'),
-              _StatChip(
-                label: 'الرصيد',
-                value: '${game.bankCoins}',
-                iconAsset: 'assets/images/ui_icon_coin.png',
-              ),
-              _StatChip(label: 'أعلى رقم', value: '${game.bestScore}'),
-              _StatChip(label: 'أعلى كومبو', value: 'x${game.maxComboThisLevel}'),
-              _StatChip(label: 'الوقت', value: '${secs}ث'),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            alignment: WrapAlignment.center,
-            children: [
-              _GoldButton(
-                label: 'واصل المغامرة ∞',
-                haptics: game.hapticsEnabled,
-                onTap: game.nextLevel,
-              ),
-              _GoldButton(
-                label: 'لوحة البطل',
-                primary: false,
-                iconAsset: 'assets/images/eq_armor_paladin.png',
-                haptics: game.hapticsEnabled,
-                onTap: () => game.openCharacter(returnTo: GamePhase.victory),
-              ),
-              _GoldButton(
-                label: 'متجر التطوير',
-                primary: false,
-                iconAsset: 'assets/images/ui_icon_sword.png',
-                haptics: game.hapticsEnabled,
-                onTap: () => game.openShop(returnTo: GamePhase.victory),
-              ),
-              _GoldButton(
-                label: 'القائمة',
-                primary: false,
-                haptics: game.hapticsEnabled,
-                onTap: game.goToTitle,
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
+// ============================================================================
+// CINEMATIC LAUNCH INTRO (ShadowDev Motion Video / Fallback -> Sunlit Ruins)
+// ============================================================================
 
-class _GearSlotCard extends StatelessWidget {
-  const _GearSlotCard({
-    required this.slotLabel,
-    required this.item,
-    required this.onTap,
+class _IntroEmber {
+  const _IntroEmber({
+    required this.x,
+    required this.y,
+    required this.speed,
+    required this.radius,
+    required this.phase,
+    required this.alpha,
   });
-  final String slotLabel;
-  final GearItem? item;
-  final VoidCallback? onTap;
+
+  final double x;
+  final double y;
+  final double speed;
+  final double radius;
+  final double phase;
+  final double alpha;
+}
+
+class _CinematicIntroOverlay extends StatefulWidget {
+  const _CinematicIntroOverlay({required this.onFinished});
+  final VoidCallback onFinished;
+
+  @override
+  State<_CinematicIntroOverlay> createState() => _CinematicIntroOverlayState();
+}
+
+class _CinematicIntroOverlayState extends State<_CinematicIntroOverlay>
+    with SingleTickerProviderStateMixin {
+  static const int _totalMs = 5800;
+  static const String _studioVideoAsset = 'assets/video/shadowdev_intro.mp4';
+
+  late final AnimationController _ctrl;
+  late final List<_IntroEmber> _embers;
+  VideoPlayerController? _videoCtrl;
+
+  bool _finishing = false;
+  bool _videoActive = false;
+  bool _videoDone = false;
+  bool _ctrlStarted = false;
+  double _skipFade = 1.0;
+
+  @override
+  void initState() {
+    super.initState();
+    final rng = math.Random(2026);
+    _embers = List<_IntroEmber>.generate(
+      42,
+      (_) => _IntroEmber(
+        x: rng.nextDouble(),
+        y: rng.nextDouble(),
+        speed: 0.08 + rng.nextDouble() * 0.22,
+        radius: 1.2 + rng.nextDouble() * 2.6,
+        phase: rng.nextDouble() * math.pi * 2,
+        alpha: 0.25 + rng.nextDouble() * 0.65,
+      ),
+    );
+
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: _totalMs),
+    )..addStatusListener((status) {
+        if (status == AnimationStatus.completed && !_finishing) {
+          _finish();
+        }
+      });
+
+    _tryInitStudioVideo();
+
+    // Safety fallback if video init stalls or file is missing
+    Future<void>.delayed(const Duration(milliseconds: 900), () {
+      if (!mounted || _finishing || _videoActive || _videoDone || _ctrlStarted) {
+        return;
+      }
+      _startProceduralIntro(from: 0.0);
+    });
+  }
+
+  Future<void> _tryInitStudioVideo() async {
+    VideoPlayerController? candidate;
+    try {
+      candidate = VideoPlayerController.asset(_studioVideoAsset);
+      await candidate.initialize();
+      if (!mounted || _finishing || _ctrlStarted) {
+        await candidate.dispose();
+        return;
+      }
+      _videoCtrl = candidate;
+      _videoCtrl!.addListener(_onVideoTick);
+      setState(() {
+        _videoActive = true;
+      });
+      await _videoCtrl!.setVolume(1.0);
+      await _videoCtrl!.play();
+    } catch (_) {
+      await candidate?.dispose();
+      if (!mounted || _finishing || _ctrlStarted || _videoActive) return;
+      _startProceduralIntro(from: 0.0);
+    }
+  }
+
+  void _onVideoTick() {
+    final vc = _videoCtrl;
+    if (vc == null || _videoDone || _finishing) return;
+    final val = vc.value;
+    if (val.isInitialized &&
+        val.duration > Duration.zero &&
+        val.position >= val.duration - const Duration(milliseconds: 120)) {
+      _videoDone = true;
+      vc.removeListener(_onVideoTick);
+      if (mounted) {
+        setState(() {
+          _videoActive = false;
+        });
+      }
+      // Continue directly into Act 2 (Sunlit Ruins Motion Crest)
+      _startProceduralIntro(from: 0.41);
+    }
+  }
+
+  void _startProceduralIntro({required double from}) {
+    if (_ctrlStarted || _finishing || !mounted) return;
+    _ctrlStarted = true;
+    _ctrl.forward(from: from);
+  }
+
+  @override
+  void dispose() {
+    _videoCtrl?.removeListener(_onVideoTick);
+    _videoCtrl?.dispose();
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  void _finish() {
+    if (_finishing) return;
+    _finishing = true;
+    _videoCtrl?.pause();
+    widget.onFinished();
+  }
+
+  void _skip() {
+    if (_finishing) return;
+    if (!_videoActive && _ctrl.value < 0.05) return;
+    _videoCtrl?.pause();
+    setState(() => _skipFade = 0.0);
+    Future<void>.delayed(const Duration(milliseconds: 240), _finish);
+  }
+
+  double _seg(double t, double start, double end) {
+    if (t <= start) return 0.0;
+    if (t >= end) return 1.0;
+    return (t - start) / (end - start);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final borderColor =
-        item != null ? item!.rarityColor : const Color(0x44EAE2C9);
     return GestureDetector(
-      onTap: onTap,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+      behavior: HitTestBehavior.opaque,
+      onTap: _skip,
+      child: AnimatedOpacity(
+        opacity: _skipFade,
+        duration: const Duration(milliseconds: 240),
+        curve: Curves.easeOut,
+        child: _videoActive && _videoCtrl != null && _videoCtrl!.value.isInitialized
+            ? _buildVideoStage(_videoCtrl!)
+            : _buildProceduralStage(),
+      ),
+    );
+  }
+
+  Widget _buildVideoStage(VideoPlayerController vc) {
+    return Container(
+      color: const Color(0xFF000000),
+      child: Stack(
+        fit: StackFit.expand,
         children: [
-          Container(
-            width: 58,
-            height: 58,
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              image: const DecorationImage(
-                image: AssetImage('assets/images/ui_slot_frame.png'),
-                fit: BoxFit.fill,
-              ),
-              borderRadius: BorderRadius.circular(10),
-              boxShadow: item != null
-                  ? [
-                      BoxShadow(
-                        color: borderColor.withValues(alpha: 0.45),
-                        blurRadius: 10,
-                        spreadRadius: 1,
-                      ),
-                    ]
-                  : null,
+          Center(
+            child: AspectRatio(
+              aspectRatio: vc.value.aspectRatio > 0 ? vc.value.aspectRatio : 16 / 9,
+              child: VideoPlayer(vc),
             ),
-            child: item != null
-                ? Image.asset(item!.iconAsset, fit: BoxFit.contain)
-                : const Center(
-                    child: Icon(
-                      Icons.add_rounded,
-                      color: Color(0x55EAE2C9),
-                      size: 20,
+          ),
+          _buildSkipPill(),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSkipPill() {
+    return Positioned(
+      right: 18,
+      bottom: 14,
+      child: SafeArea(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.42),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: _UiTheme.gold.withValues(alpha: 0.38),
+            ),
+          ),
+          child: const Text(
+            'تخطي  ▸',
+            textDirection: TextDirection.rtl,
+            style: TextStyle(
+              color: _UiTheme.cream,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildProceduralStage() {
+    return AnimatedBuilder(
+      animation: _ctrl,
+      builder: (context, _) {
+        final t = _ctrl.value;
+
+        // Act 1: ShadowDev Studio (0.00 -> 0.42) — skipped cleanly when video played
+        final sIn = Curves.easeOutCubic.transform(_seg(t, 0.03, 0.16));
+        final sOut = Curves.easeInCubic.transform(_seg(t, 0.34, 0.43));
+        final sOpacity = _videoDone ? 0.0 : (sIn * (1.0 - sOut)).clamp(0.0, 1.0);
+        final sScale = 0.86 + 0.14 * sIn + 0.04 * sOut;
+        final sDriftY = (1.0 - sIn) * 18.0 - sOut * 10.0;
+        final sSheen = _seg(t, 0.14, 0.30);
+
+        // Transition horizon flare between Act 1 and Act 2
+        final flashMid =
+            math.sin(_seg(t, 0.38, 0.50) * math.pi).clamp(0.0, 1.0);
+
+        // Act 2: Sunlit Ruins Crest Motion Reveal (0.42 -> 0.90)
+        final rInRaw = _seg(t, 0.42, 0.58);
+        final rIn = Curves.easeOutBack.transform(rInRaw);
+        final rOpacity = (Curves.easeOut.transform(_seg(t, 0.42, 0.50)) *
+                (1.0 - Curves.easeIn.transform(_seg(t, 0.88, 0.98))))
+            .clamp(0.0, 1.0);
+        final rScale = 1.24 - 0.24 * rIn;
+        final rRing = Curves.easeOutCubic.transform(_seg(t, 0.43, 0.65));
+        final rRingAlpha = ((1.0 - rRing) * 0.85 * rOpacity).clamp(0.0, 1.0);
+        final rSheen = _seg(t, 0.60, 0.78);
+        final rTitleIn = Curves.easeOutCubic.transform(_seg(t, 0.54, 0.68));
+        final rRaySpin = t * math.pi * 0.45;
+
+        // Global overlay fade out into live Title Screen
+        final bgOpacity =
+            (1.0 - Curves.easeInOut.transform(_seg(t, 0.87, 1.0)))
+                .clamp(0.0, 1.0);
+
+        return Opacity(
+          opacity: bgOpacity,
+          child: Container(
+            color: const Color(0xFF04050A),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      center: const Alignment(0, -0.05),
+                      radius: 0.95,
+                      colors: [
+                        Color.lerp(
+                          const Color(0x38C79434),
+                          const Color(0x55F5C85B),
+                          _seg(t, 0.40, 0.55),
+                        )!,
+                        const Color(0x181A2233),
+                        const Color(0xFF04050A),
+                      ],
+                      stops: const [0.0, 0.42, 1.0],
                     ),
                   ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            slotLabel,
-            textDirection: TextDirection.rtl,
-            style: TextStyle(
-              color: item != null
-                  ? item!.rarityColor
-                  : const Color(0x99EAE2C9),
-              fontSize: 10.5,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
+                ),
 
-class _MiniStatTile extends StatelessWidget {
-  const _MiniStatTile({
-    required this.label,
-    required this.value,
-    required this.color,
-  });
-  final String label;
-  final String value;
-  final Color color;
+                RepaintBoundary(
+                  child: CustomPaint(
+                    painter: _IntroEmbersPainter(
+                      embers: _embers,
+                      progress: t,
+                      intensity: 0.65 + 0.35 * _seg(t, 0.42, 0.55),
+                    ),
+                  ),
+                ),
 
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-      decoration: BoxDecoration(
-        color: const Color(0xBB10141C),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withValues(alpha: 0.45)),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            value,
-            style: TextStyle(
-              color: color,
-              fontSize: 13.5,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          Text(
-            label,
-            textDirection: TextDirection.rtl,
-            style: const TextStyle(
-              color: Color(0xCCEAE2C9),
-              fontSize: 10,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _CharacterOverlay extends StatelessWidget {
-  const _CharacterOverlay({required this.game});
-  final RuinsGame game;
-
-  @override
-  Widget build(BuildContext context) {
-    final xpPct = (game.heroXp / game.xpToNextLevel).clamp(0.0, 1.0);
-    final totalHp = (4 + (game.vitalityLevel - 1) + game.gearHpBonus);
-    final totalSt = (100 + (game.staminaLevel - 1) * 25 + game.gearStaminaBonus.round());
-    final totalSpd = (152 + (game.agilityLevel - 1) * 18 + game.gearSpeedBonus.round());
-    final totalMag =
-        ((game.magnetLevel == 1 ? 0 : (game.magnetLevel == 2 ? 48 : 88)) +
-            game.gearMagnetBonus.round());
-    final cdrPct = (game.gearDashCdReduction * 100).round();
-
-    return _OverlayCard(
-      maxWidth: 680,
-      bannerTitle: 'لوحة البطل والمعدات',
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              _StatChip(
-                label: 'الرصيد',
-                value: '${game.bankCoins}',
-                iconAsset: 'assets/images/ui_icon_coin.png',
-              ),
-              const SizedBox(width: 8),
-              _StatChip(
-                label: 'المستوى',
-                value: '${game.heroLevel}',
-                iconAsset: 'assets/images/ui_icon_ach_unlocked.png',
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          // Top Split: Hero Portrait + 4 Equipped Slots | Stats Grid
-          LayoutBuilder(
-            builder: (context, constraints) {
-              return Wrap(
-                spacing: 12,
-                runSpacing: 10,
-                alignment: WrapAlignment.center,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  // Portrait & XP Card
-                  Container(
-                    width: 248,
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: const Color(0xBB10141C),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: const Color(0x88EAB24E),
-                        width: 1.4,
+                if (t >= 0.40)
+                  RepaintBoundary(
+                    child: Opacity(
+                      opacity: (rOpacity * 0.75).clamp(0.0, 1.0),
+                      child: CustomPaint(
+                        painter: _SunburstPainter(angle: rRaySpin),
                       ),
                     ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Stack(
-                          alignment: Alignment.topRight,
-                          children: [
-                            Image.asset(
-                              'assets/images/hero_portrait_rpg.png',
-                              height: 132,
-                              fit: BoxFit.contain,
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 7,
-                                vertical: 2,
+                  ),
+
+                if (rRingAlpha > 0.01)
+                  Center(
+                    child: Container(
+                      width: 120 + rRing * 360,
+                      height: 120 + rRing * 360,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: _UiTheme.gold.withValues(alpha: rRingAlpha),
+                          width: 3.0 * (1.0 - rRing) + 0.6,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: _UiTheme.gold
+                                .withValues(alpha: rRingAlpha * 0.45),
+                            blurRadius: 24,
+                            spreadRadius: 2,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                if (sOpacity > 0.01)
+                  Center(
+                    child: Transform.translate(
+                      offset: Offset(0, sDriftY),
+                      child: Transform.scale(
+                        scale: sScale,
+                        child: Opacity(
+                          opacity: sOpacity,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'PRESENTED BY',
+                                style: TextStyle(
+                                  color: _UiTheme.gold.withValues(alpha: 0.72),
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: 4.5,
+                                ),
                               ),
-                              decoration: BoxDecoration(
-                                color: const Color(0xEEFAD158),
-                                borderRadius: BorderRadius.circular(8),
+                              const SizedBox(height: 14),
+                              _ShimmerMasked(
+                                progress: sSheen,
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxHeight: 215,
+                                    maxWidth: 260,
+                                  ),
+                                  child: Image.asset(
+                                    'assets/images/logo_shadowdev.png',
+                                    fit: BoxFit.contain,
+                                  ),
+                                ),
                               ),
-                              child: Text(
-                                'Lv.${game.heroLevel}',
-                                style: const TextStyle(
-                                  color: Color(0xFF281607),
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w900,
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+
+                if (rOpacity > 0.01)
+                  Center(
+                    child: Opacity(
+                      opacity: rOpacity,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Transform.scale(
+                            scale: rScale,
+                            child: _ShimmerMasked(
+                              progress: rSheen,
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxHeight: 225,
+                                  maxWidth: 320,
+                                ),
+                                child: Image.asset(
+                                  'assets/images/logo_sunlit_ruins.png',
+                                  fit: BoxFit.contain,
                                 ),
                               ),
                             ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              '${game.heroXp}/${game.xpToNextLevel} XP',
-                              style: const TextStyle(
-                                color: Color(0xBBEAE2C9),
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const Text(
-                              'مستكشف الأطلال',
-                              textDirection: TextDirection.rtl,
-                              style: TextStyle(
-                                color: Color(0xFFFFF6CC),
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 3),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(5),
-                          child: LinearProgressIndicator(
-                            value: xpPct,
-                            minHeight: 7,
-                            backgroundColor: const Color(0x44EAE2C9),
-                            valueColor: const AlwaysStoppedAnimation<Color>(
-                              Color(0xFFFAD158),
-                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  // 4 Equipped Slots + Live Stats
-                  SizedBox(
-                    width: 340,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                          children: [
-                            _GearSlotCard(
-                              slotLabel: 'سلاح',
-                              item: findGearById(
-                                game.equippedGear[GearSlot.weapon],
+                          const SizedBox(height: 12),
+                          Transform.translate(
+                            offset: Offset(0, (1.0 - rTitleIn) * 16.0),
+                            child: Opacity(
+                              opacity: rTitleIn,
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Text(
+                                    'أطلال الشروق',
+                                    textDirection: TextDirection.rtl,
+                                    style: TextStyle(
+                                      color: _UiTheme.cream,
+                                      fontSize: 30,
+                                      fontWeight: FontWeight.w900,
+                                      height: 1.05,
+                                      shadows: [
+                                        Shadow(
+                                          color: Color(0xCC000000),
+                                          blurRadius: 12,
+                                          offset: Offset(0, 3),
+                                        ),
+                                        Shadow(
+                                          color: Color(0x99EAB24E),
+                                          blurRadius: 22,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Container(
+                                    width: 48 + 132 * rTitleIn,
+                                    height: 1.8,
+                                    decoration: const BoxDecoration(
+                                      gradient: LinearGradient(
+                                        colors: [
+                                          Colors.transparent,
+                                          _UiTheme.gold,
+                                          Colors.transparent,
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    'SUNLIT RUINS',
+                                    style: TextStyle(
+                                      color:
+                                          _UiTheme.gold.withValues(alpha: 0.92),
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: 5.5,
+                                    ),
+                                  ),
+                                ],
                               ),
-                              onTap: null,
-                            ),
-                            _GearSlotCard(
-                              slotLabel: 'درع',
-                              item: findGearById(
-                                game.equippedGear[GearSlot.armor],
-                              ),
-                              onTap: () => game.unequipSlot(GearSlot.armor),
-                            ),
-                            _GearSlotCard(
-                              slotLabel: 'حذاء',
-                              item: findGearById(
-                                game.equippedGear[GearSlot.boots],
-                              ),
-                              onTap: () => game.unequipSlot(GearSlot.boots),
-                            ),
-                            _GearSlotCard(
-                              slotLabel: 'تعويذة',
-                              item: findGearById(
-                                game.equippedGear[GearSlot.relic],
-                              ),
-                              onTap: () => game.unequipSlot(GearSlot.relic),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          alignment: WrapAlignment.center,
-                          children: [
-                            _MiniStatTile(
-                              label: 'الهجوم',
-                              value: '${game.totalAttackPower}',
-                              color: const Color(0xFFFAD158),
-                            ),
-                            _MiniStatTile(
-                              label: 'القلوب',
-                              value: '$totalHp',
-                              color: const Color(0xFFFF6B6B),
-                            ),
-                            _MiniStatTile(
-                              label: 'الطاقة',
-                              value: '$totalSt',
-                              color: const Color(0xFF4EC2F5),
-                            ),
-                            _MiniStatTile(
-                              label: 'السرعة',
-                              value: '$totalSpd',
-                              color: const Color(0xFF6BE5A0),
-                            ),
-                            _MiniStatTile(
-                              label: 'الجذب',
-                              value: '$totalMag',
-                              color: const Color(0xFFD5A6FF),
-                            ),
-                            _MiniStatTile(
-                              label: 'سرعة اندفاع',
-                              value: '$cdrPct%',
-                              color: const Color(0xFF90E8E7),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
-          const SizedBox(height: 12),
-          const Align(
-            alignment: Alignment.centerRight,
-            child: Text(
-              'مخزون المعدات والأسلحة',
-              textDirection: TextDirection.rtl,
-              style: TextStyle(
-                color: Color(0xFFFAD158),
-                fontSize: 13.5,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-          const SizedBox(height: 6),
-          // 8-Item Equipment Armory List
-          Wrap(
-            spacing: 8,
-            runSpacing: 7,
-            alignment: WrapAlignment.center,
-            children: kAllGearItems.map((item) {
-              final owned = game.ownedGearIds.contains(item.id);
-              final equipped = game.equippedGear[item.slot] == item.id;
-              final canAfford = game.bankCoins >= item.cost;
-
-              return Container(
-                width: 294,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                decoration: BoxDecoration(
-                  color: equipped
-                      ? const Color(0xCC2A281A)
-                      : const Color(0xBB12161E),
-                  borderRadius: BorderRadius.circular(11),
-                  border: Border.all(
-                    color: equipped
-                        ? item.rarityColor
-                        : item.rarityColor.withValues(alpha: 0.4),
-                    width: equipped ? 1.8 : 1.0,
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    _GoldButton(
-                      label: equipped
-                          ? 'مُرتدى'
-                          : (owned ? 'ارتداء' : '${item.cost}'),
-                      iconAsset: (equipped || owned)
-                          ? null
-                          : 'assets/images/ui_icon_coin.png',
-                      primary: equipped
-                          ? false
-                          : (owned ? true : canAfford),
-                      enabled: !equipped && (owned || canAfford),
-                      haptics: game.hapticsEnabled,
-                      onTap: () {
-                        if (owned) {
-                          game.equipGear(item.id);
-                        } else {
-                          game.buyGear(item.id);
-                        }
-                      },
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            item.name,
-                            textDirection: TextDirection.rtl,
-                            style: TextStyle(
-                              color: item.rarityColor,
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          Text(
-                            '${item.slotLabel} • ${item.rarityLabel}',
-                            textDirection: TextDirection.rtl,
-                            style: const TextStyle(
-                              color: Color(0x99EAE2C9),
-                              fontSize: 10,
-                            ),
-                          ),
-                          Text(
-                            item.statsSummary,
-                            textDirection: TextDirection.rtl,
-                            style: const TextStyle(
-                              color: Color(0xFFFFF6CC),
-                              fontSize: 10.2,
-                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Container(
-                      width: 44,
-                      height: 44,
-                      padding: const EdgeInsets.all(4),
-                      decoration: const BoxDecoration(
-                        image: DecorationImage(
-                          image: AssetImage('assets/images/ui_slot_frame.png'),
-                          fit: BoxFit.fill,
+                  ),
+
+                if (flashMid > 0.01)
+                  IgnorePointer(
+                    child: Container(
+                      decoration: BoxDecoration(
+                        gradient: RadialGradient(
+                          radius: 0.55 + flashMid * 0.55,
+                          colors: [
+                            const Color(0xFFFFE59E)
+                                .withValues(alpha: flashMid * 0.55),
+                            _UiTheme.gold.withValues(alpha: flashMid * 0.25),
+                            Colors.transparent,
+                          ],
                         ),
                       ),
-                      child: Image.asset(item.iconAsset, fit: BoxFit.contain),
                     ),
-                  ],
-                ),
-              );
-            }).toList(),
+                  ),
+
+                if (t > 0.06 && t < 0.88) _buildSkipPill(),
+              ],
+            ),
           ),
-          const SizedBox(height: 10),
-          _GoldButton(
-            label: 'رجوع',
-            primary: false,
-            haptics: game.hapticsEnabled,
-            onTap: game.closeSubOverlay,
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
+}
+
+class _ShimmerMasked extends StatelessWidget {
+  const _ShimmerMasked({required this.progress, required this.child});
+  final double progress;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (progress <= 0.0 || progress >= 1.0) return child;
+    final pos = -0.6 + progress * 2.2;
+    return ShaderMask(
+      blendMode: BlendMode.srcATop,
+      shaderCallback: (bounds) {
+        return LinearGradient(
+          begin: Alignment(-1.2 + pos, -0.4),
+          end: Alignment(-0.4 + pos, 0.4),
+          colors: [
+            Colors.transparent,
+            const Color(0x66FFF4CC),
+            const Color(0xAAFFE49C),
+            const Color(0x66FFF4CC),
+            Colors.transparent,
+          ],
+          stops: const [0.0, 0.35, 0.5, 0.65, 1.0],
+        ).createShader(bounds);
+      },
+      child: child,
+    );
+  }
+}
+
+class _IntroEmbersPainter extends CustomPainter {
+  _IntroEmbersPainter({
+    required this.embers,
+    required this.progress,
+    required this.intensity,
+  });
+
+  final List<_IntroEmber> embers;
+  final double progress;
+  final double intensity;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..style = PaintingStyle.fill;
+    for (final e in embers) {
+      final yNorm = (e.y - progress * (1.2 + e.speed * 2.6)) % 1.0;
+      final xWobble = math.sin(progress * 8.0 + e.phase) * 0.018;
+      final xNorm = (e.x + xWobble).clamp(0.0, 1.0);
+      final twinkle = 0.55 + 0.45 * math.sin(progress * 18.0 + e.phase * 2.0);
+      final a = (e.alpha * twinkle * intensity).clamp(0.0, 1.0);
+      paint.color = const Color(0xFFF5C85B).withValues(alpha: a);
+      canvas.drawCircle(
+        Offset(xNorm * size.width, yNorm * size.height),
+        e.radius,
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _IntroEmbersPainter oldDelegate) =>
+      oldDelegate.progress != progress || oldDelegate.intensity != intensity;
+}
+
+class _SunburstPainter extends CustomPainter {
+  _SunburstPainter({required this.angle});
+  final double angle;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height * 0.44);
+    final radius = math.max(size.width, size.height) * 0.72;
+    final rayPaint = Paint()
+      ..shader = RadialGradient(
+        colors: [
+          const Color(0x36F5C85B),
+          const Color(0x14EAB24E),
+          Colors.transparent,
+        ],
+        stops: const [0.0, 0.45, 1.0],
+      ).createShader(Rect.fromCircle(center: center, radius: radius));
+
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(angle);
+    const rayCount = 14;
+    const sweep = (math.pi * 2) / rayCount;
+    for (int i = 0; i < rayCount; i++) {
+      final a0 = i * sweep;
+      final a1 = a0 + sweep * 0.36;
+      final path = Path()
+        ..moveTo(0, 0)
+        ..lineTo(math.cos(a0) * radius, math.sin(a0) * radius)
+        ..lineTo(math.cos(a1) * radius, math.sin(a1) * radius)
+        ..close();
+      canvas.drawPath(path, rayPaint);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _SunburstPainter oldDelegate) =>
+      oldDelegate.angle != angle;
 }

@@ -28,6 +28,9 @@ jobs:
           flutter create --platforms=android --org com.example --project-name sunlit_ruins .
           rm -rf test
           sed -i 's/android:label="[^"]*"/android:label="أطلال الشروق"/' android/app/src/main/AndroidManifest.xml
+          if [ -d "assets/launcher_icons" ]; then
+            cp -r assets/launcher_icons/mipmap-* android/app/src/main/res/
+          fi
           cat >> android/app/build.gradle.kts <<'GRADLE'
 
           android {
