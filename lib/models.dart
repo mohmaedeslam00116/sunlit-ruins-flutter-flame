@@ -222,26 +222,8 @@ class Foe extends Body {
     this.minX,
     this.maxX, {
     int? hpOverride,
-  })  : maxHp = hpOverride ??
-            (kind == FoeKind.boss
-                ? 240
-                : (kind == FoeKind.knight
-                    ? 100
-                    : (kind == FoeKind.skeleton
-                        ? 55
-                        : (kind == FoeKind.goblin
-                            ? 45
-                            : (kind == FoeKind.bat ? 30 : 35))))),
-        hp = hpOverride ??
-            (kind == FoeKind.boss
-                ? 240
-                : (kind == FoeKind.knight
-                    ? 100
-                    : (kind == FoeKind.skeleton
-                        ? 55
-                        : (kind == FoeKind.goblin
-                            ? 45
-                            : (kind == FoeKind.bat ? 30 : 35))))),
+  })  : maxHp = hpOverride ?? _defaultHp(kind),
+        hp = hpOverride ?? _defaultHp(kind),
         baseY = y,
         super(
           x,
@@ -261,6 +243,15 @@ class Foe extends Body {
                       ? 28
                       : (kind == FoeKind.goblin ? 26 : 14))),
         );
+
+  static int _defaultHp(FoeKind kind) {
+    if (kind == FoeKind.boss) return 240;
+    if (kind == FoeKind.knight) return 100;
+    if (kind == FoeKind.skeleton) return 55;
+    if (kind == FoeKind.goblin) return 45;
+    if (kind == FoeKind.bat) return 30;
+    return 35;
+  }
 
   final FoeKind kind;
   final double minX, maxX;
