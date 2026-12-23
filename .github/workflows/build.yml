@@ -23,6 +23,33 @@ jobs:
           key: gradle-${{ runner.os }}-${{ hashFiles('pubspec.yaml', '.github/workflows/build.yml') }}
           restore-keys: |
             gradle-${{ runner.os }}-
+      - name: Configure Maven Central mirror (avoid HTTP 429)
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/maven-mirrors.gradle <<'GRADLE'
+          allprojects {
+              buildscript {
+                  repositories {
+                      maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
+                      maven { url = uri("https://maven.aliyun.com/repository/central") }
+                  }
+              }
+              repositories {
+                  maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
+                  maven { url = uri("https://maven.aliyun.com/repository/central") }
+              }
+          }
+          settingsEvaluated { settings ->
+              settings.pluginManagement {
+                  repositories {
+                      maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
+                      maven { url = uri("https://maven.aliyun.com/repository/central") }
+                      google()
+                      gradlePluginPortal()
+                  }
+              }
+          }
+          GRADLE
       - name: Generate Android project
         run: |
           flutter create --platforms=android --org com.example --project-name sunlit_ruins .
@@ -77,8 +104,9 @@ jobs:
           for i in 1 2 3; do
             flutter build apk --release --build-number="$GITHUB_RUN_NUMBER" && break
             if [ "$i" -eq 3 ]; then exit 1; fi
-            echo "Build attempt $i failed (possible Maven 429 rate limit), retrying in 20s..."
-            sleep 20
+            WAIT=$((i * 25))
+            echo "Build attempt $i failed (possible Maven 429 rate limit), retrying in ${WAIT}s..."
+            sleep "$WAIT"
           done
       - uses: actions/upload-artifact@v4
         with:
