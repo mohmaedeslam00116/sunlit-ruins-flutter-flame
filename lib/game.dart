@@ -442,47 +442,6 @@ class RuinsGame extends FlameGame with KeyboardEvents {
     phase = GamePhase.playing;
   }
 
-  void retryLevel() {
-    score = levelStartScore;
-    _loadProceduralOrStage(stageNumber, resetTotalScore: false);
-    phase = GamePhase.playing;
-  }
-
-  void retryFromCheckpoint() {
-    final cp = activeCheckpointSpawn;
-    if (cp == null) {
-      retryLevel();
-      return;
-    }
-    hp = maxHp;
-    st = maxSt;
-    inv = 1.2;
-    atk = dash = dashCool = coyote = jumpBuf = hitStop = trauma = 0;
-    hurtFlash = 0;
-    comboCount = 0;
-    comboStreakTimer = 0;
-    climb = false;
-    dashBuf = 0;
-    wallLockTimer = 0;
-    ladderJumpIgnore = 0;
-    wallDir = 0;
-    wallSliding = false;
-    jumpCutDone = false;
-    airJumpsLeft = 1;
-    safeSpawn = cp;
-    hero.place(cp.dx, cp.dy);
-    hero.vx = 0;
-    hero.vy = 0;
-    hero.squashX = 1.0;
-    hero.squashY = 1.0;
-    shockwaves.clear();
-    held.clear();
-    pressed.clear();
-    _burst(x: cp.dx + 7, y: cp.dy + 14, count: 16, color: const Color(0xFF90E8E7), speed: 80);
-    _floatText('عدت لنقطة الحفظ!', cp.dx + 7, cp.dy - 10, const Color(0xFF90E8E7), size: 10);
-    phase = GamePhase.playing;
-  }
-
   void nextLevel() {
     stageNumber++;
     if (stageNumber > highestStage) highestStage = stageNumber;
