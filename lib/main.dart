@@ -187,15 +187,34 @@ class _PlayingHud extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 4),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: const Color(0x33E9534F),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0x66E9534F)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.lock_clock_rounded, color: _UiTheme.gold, size: 13),
+                        const SizedBox(width: 4),
+                        Text(
+                          '${game.runCoins}',
+                          style: const TextStyle(
+                            color: _UiTheme.gold,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 4),
                   _HudIconBtn(
                     icon: Icons.shield_outlined,
                     tooltip: 'البطل',
                     onTap: () => game.openCharacter(returnTo: GamePhase.paused),
-                  ),
-                  _HudIconBtn(
-                    icon: Icons.refresh_rounded,
-                    tooltip: 'إعادة',
-                    onTap: game.retryLevel,
                   ),
                   _HudIconBtn(
                     icon: Icons.pause_rounded,
