@@ -485,7 +485,7 @@ class ProceduralLevelGenerator {
     BiomeTheme biome,
   ) {
     const double worldW = 760.0;
-    final int bossHp = 14 + tier * 6;
+    final int bossHp = 240 + tier * 80;
     return {
       'id': 'proc_boss_$stageNumber',
       'number': stageNumber,
