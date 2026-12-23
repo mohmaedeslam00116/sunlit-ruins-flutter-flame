@@ -181,24 +181,24 @@ class RuinsGame extends FlameGame with KeyboardEvents {
       1 + ((swordLevel - 1) ~/ 2) + ((heroLevel - 1) ~/ 2) + gearAtkBonus;
 
   int get totalMaxHp =>
-      ((constants['player'] != null
-                  ? toDoubleVal(constants['player']['max_health_hearts'])
+      ((c['player'] != null
+                  ? toDoubleVal(c['player']['max_health_hearts'])
                   : 4.0)
               .round()) +
       (vitalityLevel - 1) +
       gearHpBonus;
 
   int get totalMaxStamina =>
-      ((constants['player'] != null
-                  ? toDoubleVal(constants['player']['max_stamina'])
+      ((c['player'] != null
+                  ? toDoubleVal(c['player']['max_stamina'])
                   : 100.0)
               .round()) +
       (staminaLevel - 1) * 25 +
       gearStaminaBonus.round();
 
   int get totalMoveSpeed =>
-      ((constants['player'] != null
-                  ? toDoubleVal(constants['player']['move_speed'])
+      ((c['player'] != null
+                  ? toDoubleVal(c['player']['move_speed'])
                   : 152.0) +
               (agilityLevel - 1) * 18.0 +
               gearSpeedBonus)
@@ -209,8 +209,8 @@ class RuinsGame extends FlameGame with KeyboardEvents {
       gearMagnetBonus.round();
 
   double get totalDashCooldown {
-    final base = constants['player'] != null && constants['player']['dash'] != null
-        ? toDoubleVal(constants['player']['dash']['cooldown_sec'])
+    final base = c['player'] != null && c['player']['dash'] != null
+        ? toDoubleVal(c['player']['dash']['cooldown_sec'])
         : 0.30;
     return max(0.12, (base - (agilityLevel - 1) * 0.06) * (1.0 - gearDashCdReduction));
   }
