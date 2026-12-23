@@ -269,6 +269,11 @@ class Foe extends Body {
   double deadTimer = 0;
   double hopTimer = 0.6;
   double attackCooldown = 0.9;
+  // Goblin perception is sampled at 8 Hz; alert memory prevents instant forgetfulness.
+  double perceptionTimer = 0;
+  double alertTimer = 0;
+  double lastKnownX = 0;
+  bool canSeeHero = false;
   bool hitDealt = false;
   int bossPattern = 0;
   double phaseOffset = 0;
