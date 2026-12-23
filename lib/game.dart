@@ -55,8 +55,6 @@ class RuinsGame extends FlameGame with KeyboardEvents {
   double worldWidth = virtualW;
   double cameraX = 0;
   double currentLookAhead = 0;
-    _accumulator = 0;
-    camFocusX = 0;
   double stageBannerTimer = 0;
   int stageNumber = 1;
   int highestStage = 1;
