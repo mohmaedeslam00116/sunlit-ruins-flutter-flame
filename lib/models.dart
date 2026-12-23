@@ -8,6 +8,7 @@ enum GamePhase {
   character,
   achievements,
   levelClear,
+  rewardChoice,
   gameOver,
   victory,
 }
