@@ -2221,7 +2221,8 @@ class RuinsGame extends FlameGame with KeyboardEvents {
         f.dir = dx >= 0 ? 1 : -1;
         f.state = FoeState.windup;
         f.stateTimer = 0.46;
-      } else if (dist < 145) {
+      } else if (dist < 145 &&
+          _hasLineOfSight(f.r.center, hero.r.center)) {
         f.dir = dx >= 0 ? 1 : -1;
         f.vx = f.dir * 34.0;
       } else {
@@ -3229,13 +3230,6 @@ class RuinsGame extends FlameGame with KeyboardEvents {
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 0.8
-          ..color = const Color(0xFFC8C2B0),
-      );
-      canvas.drawRect(
-        barRect,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1
           ..color = const Color(0xFFC8C2B0),
       );
       // Coin counter
