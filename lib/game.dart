@@ -516,7 +516,6 @@ class RuinsGame extends FlameGame with KeyboardEvents {
       case 'titan_heart':
         runMaxHpBonus += 25;
         _recomputeVitals(healDelta: true);
-        hp = min(maxHp, hp + 25);
         break;
       case 'wind_soles':
         runDashCooldownBonus = min(0.30, runDashCooldownBonus + 0.05);
@@ -1524,7 +1523,11 @@ class RuinsGame extends FlameGame with KeyboardEvents {
     }
 
     // Horizontal acceleration with snappy turnaround braking & crisp ground stop
-    final targetVx = xInput * (toDoubleVal(p['move_speed']) + (agilityLevel - 1) * 18.0 + gearSpeedBonus);
+    final targetVx = xInput *
+        (toDoubleVal(p['move_speed']) +
+            (agilityLevel - 1) * 18.0 +
+            gearSpeedBonus +
+            runSpeedBonus);
     final reversing =
         xInput.abs() > 0.05 && h.vx.abs() > 12 && (xInput * h.vx < 0);
     double baseAccel = toDoubleVal(h.floor ? p['accel_ground'] : p['accel_air']);
@@ -1607,7 +1610,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
       // Ground / Coyote Jump (also cancels dash cleanly with momentum!)
       if (dash > 0) {
         dash = 0;
-        h.vx = h.dir * toDoubleVal(p['move_speed']) * 1.18;
+        h.vx = h.dir * (toDoubleVal(p['move_speed']) + runSpeedBonus) * 1.18;
       }
       h.vy = toDoubleVal(p['jump_velocity']);
       cutReleasedBufferedJump();
@@ -1719,7 +1722,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
       }
       // Smooth blend back when dash finishes
       if (dash - dt <= 0) {
-        h.vx = h.dir * toDoubleVal(p['move_speed']) * 1.12;
+        h.vx = h.dir * (toDoubleVal(p['move_speed']) + runSpeedBonus) * 1.12;
       }
     }
 
@@ -2015,7 +2018,8 @@ class RuinsGame extends FlameGame with KeyboardEvents {
       } else if (proj.fromHero) {
         for (final f in foes) {
           if (f.isAlive && proj.rect.overlaps(f.r)) {
-            f.hp -= f.isBoss ? 30 : 35;
+            final reflectedDamage = f.isBoss ? 30 : 35;
+            f.hp -= (reflectedDamage * (1.0 + runAttackBonus)).round();
             proj.life = 0;
             f.hurtTimer = 0.25;
             _burst(x: proj.x, y: proj.y, count: 10, color: const Color(0xFFFAD158), speed: 95);
