@@ -2136,6 +2136,22 @@ class RuinsGame extends FlameGame with KeyboardEvents {
   }
 
   void _stepGoblinAI(Foe f, double dx, double dist, double dt) {
+    // Sample perception at 8 Hz instead of making the decision depend on every render frame.
+    f.perceptionTimer = max(0, f.perceptionTimer - dt);
+    if (f.perceptionTimer <= 0) {
+      f.canSeeHero = dist < 92 &&
+          (hero.r.center.dy - f.r.center.dy).abs() < 34;
+      if (f.canSeeHero) {
+        f.lastKnownX = hero.r.center.dx;
+        f.dir = dx >= 0 ? 1 : -1;
+        f.alertTimer = 0.9;
+      }
+      f.perceptionTimer = 0.125;
+    }
+    if (!f.canSeeHero) {
+      f.alertTimer = max(0, f.alertTimer - dt);
+    }
+
     if (f.state == FoeState.windup) {
       f.vx = 0;
       f.stateTimer -= dt;
@@ -2163,15 +2179,23 @@ class RuinsGame extends FlameGame with KeyboardEvents {
       }
     } else {
       f.state = FoeState.patrol;
-      if (dist < 28 &&
+      if (f.canSeeHero && dist < 28 &&
           (hero.r.center.dy - f.r.center.dy).abs() < 26 &&
           f.attackCooldown <= 0) {
         f.dir = dx >= 0 ? 1 : -1;
         f.state = FoeState.windup;
         f.stateTimer = 0.36;
-      } else if (dist < 92 && (hero.r.center.dy - f.r.center.dy).abs() < 34) {
-        f.dir = dx >= 0 ? 1 : -1;
+      } else if (f.canSeeHero) {
         f.vx = f.dir * 48.0;
+      } else if (f.alertTimer > 0) {
+        // Pursue the last seen position, not the player's live position through cover.
+        final memoryDx = f.lastKnownX - f.r.center.dx;
+        if (memoryDx.abs() > 8) {
+          f.dir = memoryDx >= 0 ? 1 : -1;
+          f.vx = f.dir * 42.0;
+        } else {
+          f.vx = 0;
+        }
       } else {
         f.vx = f.dir * 30.0;
       }
