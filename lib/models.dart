@@ -241,7 +241,7 @@ class Foe extends Body {
                         ? 55
                         : (kind == FoeKind.goblin
                             ? 45
-                            : (kind == FoeKind.bat ? 30 : 35)))),
+                            : (kind == FoeKind.bat ? 30 : 35))))),
         baseY = y,
         super(
           x,
