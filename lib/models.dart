@@ -222,8 +222,9 @@ class Foe extends Body {
     this.minX,
     this.maxX, {
     int? hpOverride,
-  })  : maxHp = hpOverride ?? _defaultHp(kind),
-        hp = hpOverride ?? _defaultHp(kind),
+    double hpScale = 1.0,
+  })  : maxHp = ((hpOverride ?? _defaultHp(kind)) * hpScale).round(),
+        hp = ((hpOverride ?? _defaultHp(kind)) * hpScale).round(),
         baseY = y,
         super(
           x,
