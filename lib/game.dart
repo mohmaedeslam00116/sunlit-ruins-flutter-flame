@@ -1689,7 +1689,13 @@ class RuinsGame extends FlameGame with KeyboardEvents {
         st >= toDoubleVal(d['stamina_cost'])) {
       st -= toDoubleVal(d['stamina_cost']);
       dash = toDoubleVal(d['duration_sec']);
-      dashCool = max(0.12, (toDoubleVal(d['cooldown_sec']) - (agilityLevel - 1) * 0.06) * (1.0 - gearDashCdReduction));
+      dashCool = max(
+        0.12,
+        (toDoubleVal(d['cooldown_sec']) -
+                (agilityLevel - 1) * 0.06 -
+                runDashCooldownBonus) *
+            (1.0 - gearDashCdReduction),
+      );
       dashBuf = 0;
       h.squashX = 1.28;
       h.squashY = 0.76;
