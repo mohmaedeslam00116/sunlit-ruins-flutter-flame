@@ -1801,6 +1801,27 @@ class _PauseModal extends StatelessWidget {
       ),
       body: Column(
         children: [
+          if (game.runPerkStacks.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(
+                'تعزيزات الجولة: ${game.runPerkStacks.entries.map((e) => '${game.runRewardTitle(e.key)} ×${e.value}').join(' • ')}',
+                textDirection: TextDirection.rtl,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: _UiTheme.gold,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          const Text(
+            'مغادرة الجولة تنهيها وتفقدك العملات غير المؤمّنة.',
+            textDirection: TextDirection.rtl,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: _UiTheme.red, fontSize: 11),
+          ),
+          const SizedBox(height: 10),
           Wrap(
             spacing: 8,
             runSpacing: 8,
