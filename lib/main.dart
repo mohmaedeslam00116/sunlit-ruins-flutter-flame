@@ -43,8 +43,30 @@ class SunlitRuinsApp extends StatefulWidget {
   State<SunlitRuinsApp> createState() => _SunlitRuinsAppState();
 }
 
-class _SunlitRuinsAppState extends State<SunlitRuinsApp> {
+class _SunlitRuinsAppState extends State<SunlitRuinsApp> with WidgetsBindingObserver {
   bool _showIntro = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      widget.game.saveProgress();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    widget.game.saveProgress();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
