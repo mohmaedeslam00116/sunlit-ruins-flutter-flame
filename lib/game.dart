@@ -335,11 +335,22 @@ class RuinsGame extends FlameGame with KeyboardEvents {
   final _paint = Paint()..filterQuality = FilterQuality.high;
   final _fxPaint = Paint(); // reusable paint to reduce per-frame GC allocations
   Future<void> _saveQueue = Future<void>.value();
+  Timer? _saveDebounce;
 
   int getStarsForStage(int stage) => stageStars[stage] ?? 0;
 
   /// Persists snapshots in order so stale asynchronous writes cannot win.
+  void scheduleSave() {
+    if (!booted) return;
+    _saveDebounce?.cancel();
+    _saveDebounce = Timer(const Duration(milliseconds: 700), () {
+      unawaited(saveProgress());
+    });
+  }
+
   Future<void> saveProgress() {
+    _saveDebounce?.cancel();
+    _saveDebounce = null;
     if (!booted) return Future<void>.value();
     _saveQueue = _saveQueue.then((_) async {
       try {
@@ -880,6 +891,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
         _floatText(label, hero.r.center.dx, hero.r.top - 22, const Color(0xFFFAD158), size: 9.5);
       }
       settingsVersion.value++;
+      scheduleSave();
     }
   }
 
@@ -958,6 +970,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
     if (score > bestScore) bestScore = score;
     if (totalCoinsLifetime >= 150) _unlockAchievement('rich');
     _floatText('+$pts', x, y, color, size: pts >= 5 ? 11 : 9);
+    scheduleSave();
   }
 
   void _spawnDrop(double x, double y, DropKind kind) {
