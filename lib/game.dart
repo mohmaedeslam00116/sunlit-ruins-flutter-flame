@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'dart:ui';
@@ -20,6 +21,7 @@ import 'package:flutter/widgets.dart' show KeyEventResult;
 import 'level_generator.dart';
 import 'models.dart';
 import 'save_data.dart';
+import 'save_store.dart';
 
 class RuinsGame extends FlameGame with KeyboardEvents {
   static const int totalLevels = 4;
@@ -332,8 +334,23 @@ class RuinsGame extends FlameGame with KeyboardEvents {
   final _rng = Random();
   final _paint = Paint()..filterQuality = FilterQuality.high;
   final _fxPaint = Paint(); // reusable paint to reduce per-frame GC allocations
+  Future<void> _saveQueue = Future<void>.value();
 
   int getStarsForStage(int stage) => stageStars[stage] ?? 0;
+
+  /// Persists snapshots in order so stale asynchronous writes cannot win.
+  Future<void> saveProgress() {
+    if (!booted) return Future<void>.value();
+    _saveQueue = _saveQueue.then((_) async {
+      try {
+        await SaveStore.save(captureSave());
+      } catch (error, stackTrace) {
+        debugPrint('Sunlit Ruins: failed to save progress: $error');
+        debugPrintStack(stackTrace: stackTrace);
+      }
+    });
+    return _saveQueue;
+  }
 
   void press(String action) {
     held.add(action);
@@ -350,6 +367,8 @@ class RuinsGame extends FlameGame with KeyboardEvents {
     _loadLevel(0, resetTotalScore: true);
     phase = GamePhase.title;
     booted = true;
+    final saved = await SaveStore.load();
+    if (saved != null) applySave(saved);
   }
 
   void startNewGame({int levelIndex = 0, int? customSeed}) {
@@ -689,17 +708,20 @@ class RuinsGame extends FlameGame with KeyboardEvents {
     if (stageNumber >= 1) _unlockAchievement('stage1');
     _haptic(heavy: true);
     phase = victory ? GamePhase.victory : GamePhase.levelClear;
+    unawaited(saveProgress());
   }
 
   void toggleHaptics() {
     hapticsEnabled = !hapticsEnabled;
     settingsVersion.value++;
+    unawaited(saveProgress());
   }
 
   void toggleReduceShake() {
     reduceShake = !reduceShake;
     if (reduceShake) trauma = 0;
     settingsVersion.value++;
+    unawaited(saveProgress());
   }
 
   void openShop({GamePhase returnTo = GamePhase.title}) {
@@ -740,6 +762,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
     _recomputeVitals(healDelta: true);
     _unlockAchievement('upgrade');
     settingsVersion.value++;
+    unawaited(saveProgress());
     return true;
   }
 
@@ -749,6 +772,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
     equippedGear[g.slot] = gearId;
     _recomputeVitals(healDelta: true);
     settingsVersion.value++;
+    unawaited(saveProgress());
   }
 
   void unequipSlot(GearSlot slot) {
@@ -756,6 +780,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
     equippedGear[slot] = null;
     _recomputeVitals();
     settingsVersion.value++;
+    unawaited(saveProgress());
   }
 
   void gainXp(int amount) {
@@ -784,6 +809,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
         life: 1.25,
       ));
       settingsVersion.value++;
+      unawaited(saveProgress());
     }
   }
 
@@ -829,6 +855,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
       _unlockAchievement('upgrade');
       _haptic(light: true);
       settingsVersion.value++;
+      unawaited(saveProgress());
     }
     return bought;
   }
@@ -854,11 +881,13 @@ class RuinsGame extends FlameGame with KeyboardEvents {
   void toggleControlsOpacity() {
     controlsOpacity = controlsOpacity > 0.78 ? 0.62 : 0.92;
     settingsVersion.value++;
+    unawaited(saveProgress());
   }
 
   void toggleJoystickSize() {
     joystickSize = joystickSize > 140 ? 124 : 156;
     settingsVersion.value++;
+    unawaited(saveProgress());
   }
 
   void _triggerHitStop(double duration) {
