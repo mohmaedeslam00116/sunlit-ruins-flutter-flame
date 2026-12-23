@@ -3,7 +3,10 @@
     "title": "Sunlit Ruins",
     "title_ar": "أطلال الشروق",
     "genre": "2D Action Platformer",
-    "virtual_resolution": { "width": 480, "height": 270 },
+    "virtual_resolution": {
+      "width": 480,
+      "height": 270
+    },
     "tile_size_px": 16,
     "target_fps": 60,
     "fixed_timestep_sec": 0.0166667,
@@ -11,45 +14,60 @@
     "pixel_perfect_scaling": true
   },
   "physics": {
-    "gravity": 760,
-    "max_fall_speed": 360,
-    "ground_friction": 0.82,
-    "air_drag": 0.94,
+    "gravity": 988,
+    "max_fall_speed": 410,
+    "ground_friction": 0.72,
+    "air_drag": 0.96,
     "one_way_platform_drop_grace_sec": 0.16,
     "bridge_sag_max_px": 6,
     "bridge_sag_stiffness": 18
   },
   "player": {
-    "size_px": { "width": 16, "height": 28 },
+    "size_px": {
+      "width": 16,
+      "height": 28
+    },
     "max_health_hearts": 4,
     "max_stamina": 100,
     "stamina_regen_per_sec": 22,
-    "move_speed": 118,
-    "accel_ground": 980,
-    "accel_air": 680,
-    "jump_velocity": -285,
+    "move_speed": 152,
+    "accel_ground": 1650,
+    "accel_air": 1120,
+    "jump_velocity": -356,
     "jump_cut_multiplier": 0.45,
-    "coyote_time_sec": 0.12,
-    "jump_buffer_sec": 0.12,
-    "ladder_climb_speed": 72,
+    "coyote_time_sec": 0.13,
+    "jump_buffer_sec": 0.14,
+    "ladder_climb_speed": 92,
     "dash": {
-      "speed": 265,
+      "speed": 310,
       "duration_sec": 0.14,
-      "stamina_cost": 30,
-      "cooldown_sec": 0.35
+      "stamina_cost": 25,
+      "cooldown_sec": 0.3
     },
     "invulnerability_sec": 0.95,
-    "knockback_velocity": { "x": 145, "y": -155 }
+    "knockback_velocity": {
+      "x": 145,
+      "y": -155
+    }
   },
   "combat": {
     "sword_slash": {
       "stamina_cost": 10,
       "damage": 1,
       "duration_sec": 0.22,
-      "active_window_sec": { "start": 0.05, "end": 0.16 },
+      "active_window_sec": {
+        "start": 0.05,
+        "end": 0.16
+      },
       "cooldown_sec": 0.26,
-      "hitbox_offset": { "x": 10, "y": -2 },
-      "hitbox_size": { "width": 28, "height": 24 },
+      "hitbox_offset": {
+        "x": 10,
+        "y": -2
+      },
+      "hitbox_size": {
+        "width": 28,
+        "height": 24
+      },
       "knockback_x": 160,
       "knockback_y": -110
     },
@@ -57,15 +75,27 @@
       "stamina_cost": 28,
       "damage": 2,
       "duration_sec": 0.32,
-      "hitbox_size": { "width": 36, "height": 28 },
+      "hitbox_size": {
+        "width": 36,
+        "height": 28
+      },
       "knockback_x": 220,
       "knockback_y": -145
     },
     "hit_stop_frames": 3,
     "screen_shake": {
-      "light": { "intensity_px": 2.5, "duration_sec": 0.12 },
-      "heavy": { "intensity_px": 4.5, "duration_sec": 0.22 },
-      "hurt": { "intensity_px": 4.0, "duration_sec": 0.18 }
+      "light": {
+        "intensity_px": 2.5,
+        "duration_sec": 0.12
+      },
+      "heavy": {
+        "intensity_px": 4.5,
+        "duration_sec": 0.22
+      },
+      "hurt": {
+        "intensity_px": 4.0,
+        "duration_sec": 0.18
+      }
     }
   },
   "enemies": {
@@ -112,14 +142,45 @@
     }
   },
   "controls": {
-    "move_left": ["ArrowLeft", "KeyA"],
-    "move_right": ["ArrowRight", "KeyD"],
-    "move_up_climb": ["ArrowUp", "KeyW"],
-    "move_down_drop": ["ArrowDown", "KeyS"],
-    "jump": ["Space", "KeyW", "ArrowUp", "KeyZ"],
-    "attack": ["KeyJ", "KeyX", "Enter"],
-    "dash": ["ShiftLeft", "ShiftRight", "KeyK", "KeyC"],
-    "interact": ["KeyE"],
-    "pause": ["Escape", "KeyP"]
+    "move_left": [
+      "ArrowLeft",
+      "KeyA"
+    ],
+    "move_right": [
+      "ArrowRight",
+      "KeyD"
+    ],
+    "move_up_climb": [
+      "ArrowUp",
+      "KeyW"
+    ],
+    "move_down_drop": [
+      "ArrowDown",
+      "KeyS"
+    ],
+    "jump": [
+      "Space",
+      "KeyW",
+      "ArrowUp",
+      "KeyZ"
+    ],
+    "attack": [
+      "KeyJ",
+      "KeyX",
+      "Enter"
+    ],
+    "dash": [
+      "ShiftLeft",
+      "ShiftRight",
+      "KeyK",
+      "KeyC"
+    ],
+    "interact": [
+      "KeyE"
+    ],
+    "pause": [
+      "Escape",
+      "KeyP"
+    ]
   }
 }
