@@ -45,6 +45,8 @@ jobs:
       - name: Generate Android project
         run: |
           flutter create --platforms=android --org com.example --project-name sunlit_ruins .
+          # flutter create scaffolds a sample test that references the removed MyApp template.
+          rm -f test/widget_test.dart
           sed -i 's/android:label="[^"]*"/android:label="أطلال الشروق"/' android/app/src/main/AndroidManifest.xml
           if [ -d "assets/launcher_icons" ]; then
             cp -r assets/launcher_icons/mipmap-* android/app/src/main/res/
