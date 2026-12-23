@@ -7,7 +7,7 @@ import 'package:flame/events.dart';
 import 'package:flame/game.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart'
-    show FontWeight, TextPainter, TextSpan, TextStyle;
+    show FontWeight, LinearGradient, TextPainter, TextSpan, TextStyle;
 import 'package:flutter/services.dart'
     show
         HapticFeedback,
