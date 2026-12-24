@@ -1975,9 +1975,21 @@ class RuinsGame extends FlameGame with KeyboardEvents {
 
     // Enemy Arrows & Sword Deflection!
     for (final proj in projectiles) {
+      final previousPosition = Offset(proj.x, proj.y);
       proj.x += proj.vx * dt;
       proj.y += proj.vy * dt;
       proj.life -= dt;
+      final travel = Offset(proj.x, proj.y) - previousPosition;
+      final steps = max(1, (travel.distance / 4).ceil());
+      var blocked = false;
+      for (var i = 1; i <= steps && !blocked; i++) {
+        final point = previousPosition + travel * (i / steps);
+        blocked = solids.any((solid) => solid.inflate(3).contains(point));
+      }
+      if (blocked) {
+        proj.life = 0;
+        continue;
+      }
       if (!proj.fromHero && slashing && hitBox.overlaps(proj.rect)) {
         proj.fromHero = true;
         proj.vx = h.dir * 210.0;
@@ -3284,7 +3296,9 @@ class RuinsGame extends FlameGame with KeyboardEvents {
         final bossEnraged = bossRatio <= 0.5;
         _drawText(
           canvas,
-          bossRatio <= 0.25 ? 'حارس الأطلال • هائج' : 'حارس الأطلال',
+          bossRatio <= 0.25
+              ? 'حارس الأطلال • ثائر'
+              : (bossEnraged ? 'حارس الأطلال • غاضب' : 'حارس الأطلال'),
           const Offset(240, 30),
           7.6,
           color: bossEnraged
@@ -3382,48 +3396,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
         );
       }
 
-      // Boss Health Bar
-      if (isBossLevel) {
-        final boss = foes.where((f) => f.isBoss).firstOrNull;
-        if (boss != null && boss.isAlive) {
-          final enraged = boss.hp <= boss.maxHp ~/ 2;
-          const bw = 186.0;
-          const bx = (virtualW - bw) / 2;
-          const by = 24.0;
-          canvas.drawRect(
-            const Rect.fromLTWH(bx, by, bw, 8),
-            Paint()..color = const Color(0xCC1E222B),
-          );
-          canvas.drawRect(
-            Rect.fromLTWH(
-              bx + 1,
-              by + 1,
-              (bw - 2) * (boss.hp / boss.maxHp).clamp(0.0, 1.0),
-              6,
-            ),
-            Paint()
-              ..color = enraged
-                  ? const Color(0xFFFF3B30)
-                  : const Color(0xFFE94641),
-          );
-          canvas.drawRect(
-            const Rect.fromLTWH(bx, by, bw, 8),
-            Paint()
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 1
-              ..color = enraged
-                  ? const Color(0xFFFFD54F)
-                  : const Color(0xFFEAB24E),
-          );
-          _drawText(
-            canvas,
-            enraged ? 'زعيم الجوبلن (غاضب!)' : 'زعيم الجوبلن',
-            const Offset(240, 38),
-            8.5,
-            color: const Color(0xFFFAD158),
-          );
-        }
-      }
+
     }
 
     canvas.restore();
