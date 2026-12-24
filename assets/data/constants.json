@@ -27,7 +27,7 @@
       "width": 16,
       "height": 28
     },
-    "max_health_hearts": 4,
+    "max_health_hearts": 3.6,
     "max_stamina": 100,
     "stamina_regen_per_sec": 22,
     "move_speed": 152,

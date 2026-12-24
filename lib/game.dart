@@ -7,7 +7,7 @@ import 'package:flame/events.dart';
 import 'package:flame/game.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart'
-    show FontWeight, TextPainter, TextSpan, TextStyle;
+    show FontWeight, LinearGradient, TextPainter, TextSpan, TextStyle;
 import 'package:flutter/services.dart'
     show
         HapticFeedback,
@@ -218,8 +218,9 @@ class RuinsGame extends FlameGame with KeyboardEvents {
   int get totalMaxHp =>
       ((c['player'] != null
                   ? toDoubleVal(c['player']['max_health_hearts'])
-                  : 4.0)
-              .round() * 25) +
+                  : 4.0) *
+              25)
+          .round() +
       (vitalityLevel - 1) * 20 +
       gearHpBonus * 20 +
       runMaxHpBonus;
@@ -662,7 +663,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
               ? toIntVal(e['hp'])
               : (e['type'] == 'boss' ? levelBossHp : null),
           hpScale: e['type'] == 'boss'
-              ? 1.0
+              ? (1.0 + min(0.65, index * 0.12))
               : (1.0 + min(0.75, index * 0.08)),
         )..phaseOffset = _rng.nextDouble() * pi * 2,
     ];
@@ -830,8 +831,8 @@ class RuinsGame extends FlameGame with KeyboardEvents {
   void _recomputeVitals({bool healDelta = false}) {
     final prevMaxHp = maxHp;
     final prevMaxSt = maxSt;
-    maxHp = 100.0 + (vitalityLevel - 1) * 20 +
-        gearHpBonus * 20 + runMaxHpBonus;
+    maxHp = toDoubleVal(c['player']['max_health_hearts']) * 25 +
+        (vitalityLevel - 1) * 20 + gearHpBonus * 20 + runMaxHpBonus;
     maxSt = 100.0 + (staminaLevel - 1) * 25.0 + gearStaminaBonus;
     if (healDelta && maxHp > prevMaxHp) {
       hp = min(maxHp, hp + (maxHp - prevMaxHp));
@@ -926,8 +927,8 @@ class RuinsGame extends FlameGame with KeyboardEvents {
     } else if (id == 'vitality' && vitalityLevel < 4 && bankCoins >= vitalityCost) {
       cost = vitalityCost;
       vitalityLevel++;
-      maxHp = 100.0 + (vitalityLevel - 1) * 20 +
-        gearHpBonus * 20 + runMaxHpBonus;
+      maxHp = toDoubleVal(c['player']['max_health_hearts']) * 25 +
+        (vitalityLevel - 1) * 20 + gearHpBonus * 20 + runMaxHpBonus;
       hp = maxHp;
       bought = true;
     } else if (id == 'stamina' && staminaLevel < 4 && bankCoins >= staminaCost) {
@@ -1949,7 +1950,14 @@ class RuinsGame extends FlameGame with KeyboardEvents {
           f.isAlive &&
           dash <= 0 &&
           h.r.overlaps(f.r.deflate(2))) {
-        _damageHero(f.r.center.dx, damage: 18);
+        _damageHero(
+          f.r.center.dx,
+          damage: f.isBoss
+              ? 30
+              : (f.isKnight
+                  ? 24
+                  : (f.isSkeleton ? 21 : (f.isBat ? 19 : (f.isGoblin ? 18 : 16)))),
+        );
       }
     }
 
@@ -1959,7 +1967,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
       sw.life -= dt;
       if (!sw.hitHero && dash <= 0 && sw.rect.overlaps(h.r)) {
         sw.hitHero = true;
-        _damageHero(sw.x, damage: 26);
+        _damageHero(sw.x, damage: 30);
       }
     }
     shockwaves
@@ -1967,9 +1975,21 @@ class RuinsGame extends FlameGame with KeyboardEvents {
 
     // Enemy Arrows & Sword Deflection!
     for (final proj in projectiles) {
+      final previousPosition = Offset(proj.x, proj.y);
       proj.x += proj.vx * dt;
       proj.y += proj.vy * dt;
       proj.life -= dt;
+      final travel = Offset(proj.x, proj.y) - previousPosition;
+      final steps = max(1, (travel.distance / 4).ceil());
+      var blocked = false;
+      for (var i = 1; i <= steps && !blocked; i++) {
+        final point = previousPosition + travel * (i / steps);
+        blocked = solids.any((solid) => solid.inflate(3).contains(point));
+      }
+      if (blocked) {
+        proj.life = 0;
+        continue;
+      }
       if (!proj.fromHero && slashing && hitBox.overlaps(proj.rect)) {
         proj.fromHero = true;
         proj.vx = h.dir * 210.0;
@@ -1981,7 +2001,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
         _haptic(light: true);
       } else if (!proj.fromHero && dash <= 0 && proj.rect.overlaps(h.r.deflate(2))) {
         proj.life = 0;
-        _damageHero(proj.x, damage: 18);
+        _damageHero(proj.x, damage: proj.damage);
       } else if (proj.fromHero) {
         for (final f in foes) {
           if (f.isAlive && proj.rect.overlaps(f.r)) {
@@ -2140,35 +2160,53 @@ class RuinsGame extends FlameGame with KeyboardEvents {
   }
 
   void _stepSkeletonAI(Foe f, double dx, double dist, double dt) {
-    f.dir = dx >= 0 ? 1 : -1;
+    f.perceptionTimer = max(0, f.perceptionTimer - dt);
+    if (f.perceptionTimer <= 0) {
+      f.canSeeHero = dist < 230 &&
+          (hero.r.center.dy - f.r.center.dy).abs() < 58 &&
+          _hasLineOfSight(f.r.center, hero.r.center);
+      if (f.canSeeHero) {
+        f.lastKnownX = hero.r.center.dx;
+        f.lastKnownY = hero.r.center.dy;
+        f.dir = dx >= 0 ? 1 : -1;
+      }
+      f.perceptionTimer = 0.16;
+    }
     f.vx = 0;
     if (f.state == FoeState.windup) {
       f.stateTimer -= dt;
       if (f.stateTimer <= 0) {
         f.state = FoeState.patrol;
-        f.attackCooldown = 1.45;
+        f.attackCooldown = 1.25;
+        final aimY = f.lastKnownY - f.r.center.dy;
         projectiles.add(
           Projectile(
             x: f.r.center.dx + f.dir * 8,
             y: f.r.center.dy - 2,
-            vx: f.dir * 170.0,
-            vy: ((hero.r.center.dy - f.r.center.dy) * 0.85).clamp(-70.0, 70.0),
+            vx: f.dir * 178.0,
+            vy: (aimY * 0.82).clamp(-78.0, 78.0),
+            damage: 21,
           ),
         );
         _burst(
           x: f.r.center.dx + f.dir * 10,
           y: f.r.center.dy - 2,
-          count: 4,
+          count: 5,
           color: const Color(0xFFFAD158),
-          speed: 35,
+          speed: 42,
           gravity: 0,
         );
       }
-    } else if (dist < 220 &&
-        (hero.r.center.dy - f.r.center.dy).abs() < 48 &&
+    } else if (f.canSeeHero &&
+        dist < 230 &&
+        (hero.r.center.dy - f.r.center.dy).abs() < 58 &&
         f.attackCooldown <= 0) {
+      f.dir = dx >= 0 ? 1 : -1;
       f.state = FoeState.windup;
-      f.stateTimer = 0.55;
+      f.stateTimer = 0.62;
+    } else if (!f.canSeeHero && f.lastKnownX != 0) {
+      final memoryDx = f.lastKnownX - f.r.center.dx;
+      if (memoryDx.abs() > 18) f.dir = memoryDx >= 0 ? 1 : -1;
     }
   }
 
@@ -2188,11 +2226,15 @@ class RuinsGame extends FlameGame with KeyboardEvents {
         f.attackCooldown = 1.35;
       }
     } else {
-      if (dist < 110 && (hero.r.center.dy - f.r.center.dy).abs() < 34 && f.attackCooldown <= 0) {
+      if (dist < 132 &&
+          (hero.r.center.dy - f.r.center.dy).abs() < 38 &&
+          _hasLineOfSight(f.r.center, hero.r.center) &&
+          f.attackCooldown <= 0) {
         f.dir = dx >= 0 ? 1 : -1;
         f.state = FoeState.windup;
         f.stateTimer = 0.46;
-      } else if (dist < 145) {
+      } else if (dist < 145 &&
+          _hasLineOfSight(f.r.center, hero.r.center)) {
         f.dir = dx >= 0 ? 1 : -1;
         f.vx = f.dir * 34.0;
       } else {
@@ -2238,12 +2280,24 @@ class RuinsGame extends FlameGame with KeyboardEvents {
     }
   }
 
+  bool _hasLineOfSight(Offset from, Offset to) {
+    final delta = to - from;
+    final distance = delta.distance;
+    final steps = max(1, (distance / 7).ceil());
+    for (var i = 1; i < steps; i++) {
+      final point = from + delta * (i / steps);
+      if (solids.any((solid) => solid.contains(point))) return false;
+    }
+    return true;
+  }
+
   void _stepGoblinAI(Foe f, double dx, double dist, double dt) {
     // Sample perception at 8 Hz instead of making the decision depend on every render frame.
     f.perceptionTimer = max(0, f.perceptionTimer - dt);
     if (f.perceptionTimer <= 0) {
-      f.canSeeHero = dist < 118 &&
-          (hero.r.center.dy - f.r.center.dy).abs() < 42;
+      f.canSeeHero = dist < 132 &&
+          (hero.r.center.dy - f.r.center.dy).abs() < 48 &&
+          _hasLineOfSight(f.r.center, hero.r.center);
       if (f.canSeeHero) {
         f.lastKnownX = hero.r.center.dx;
         f.dir = dx >= 0 ? 1 : -1;
@@ -2328,7 +2382,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
   void _stepBossAI(Foe f, double dx, double dist, double dt) {
     final enraged = f.hp <= (f.maxHp * 0.5);
     final desperate = f.hp <= (f.maxHp * 0.25);
-    final speedMul = desperate ? 1.7 : (enraged ? 1.38 : 1.0);
+    final speedMul = desperate ? 1.85 : (enraged ? 1.48 : 1.12);
 
     if (f.state == FoeState.windup) {
       f.vx = 0;
@@ -2362,8 +2416,9 @@ class RuinsGame extends FlameGame with KeyboardEvents {
             projectiles.add(Projectile(
               x: f.r.center.dx,
               y: f.r.center.dy - 8,
-              vx: cos(angle) * 185 * speedMul,
-              vy: sin(angle) * 185 * speedMul,
+              vx: cos(angle) * 205 * speedMul,
+              vy: sin(angle) * 205 * speedMul,
+              damage: 24,
             ));
           }
           _shake(3.8, 0.2);
@@ -2374,7 +2429,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
       f.stateTimer -= dt;
       if (f.stateTimer <= 0) {
         f.state = FoeState.patrol;
-        f.attackCooldown = desperate ? 0.62 : (enraged ? 0.78 : 1.12);
+        f.attackCooldown = desperate ? 0.52 : (enraged ? 0.70 : 0.98);
         f.bossPattern = (f.bossPattern + 1) % 3;
       }
     } else if (f.state == FoeState.charge) {
@@ -2382,7 +2437,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
       f.stateTimer -= dt;
       if (f.stateTimer <= 0) {
         f.state = FoeState.patrol;
-        f.attackCooldown = desperate ? 0.58 : (enraged ? 0.72 : 1.0);
+        f.attackCooldown = desperate ? 0.48 : (enraged ? 0.66 : 0.92);
         f.bossPattern = (f.bossPattern + 1) % 3;
       }
     } else {
@@ -2390,7 +2445,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
       f.vx = f.dir * 40 * speedMul;
       if (f.attackCooldown <= 0 && dist < 220) {
         f.state = FoeState.windup;
-        f.stateTimer = desperate ? 0.30 : (enraged ? 0.36 : 0.48);
+        f.stateTimer = desperate ? 0.34 : (enraged ? 0.40 : 0.52);
       }
     }
   }
@@ -3126,42 +3181,67 @@ class RuinsGame extends FlameGame with KeyboardEvents {
 
     // HUD (shown during active gameplay)
     if (phase == GamePhase.playing || phase == GamePhase.paused) {
-      const hpRect = Rect.fromLTWH(8, 7, 104, 11);
+      const hpRect = Rect.fromLTWH(8, 7, 126, 15);
       final hpRatio = (hp / maxHp).clamp(0.0, 1.0);
       final critical = hpRatio <= 0.25;
-      canvas.drawRRect(RRect.fromRectAndRadius(hpRect, const Radius.circular(3)),
-          Paint()..color = const Color(0xE51A1D25));
+      final hpFill = Rect.fromLTWH(9, 8, 124 * hpRatio, 13);
       canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(9, 8, 102 * hpRatio, 9),
-          const Radius.circular(2),
-        ),
-        Paint()..color = critical
-            ? const Color(0xFFFF3B30)
-            : (hpRatio <= 0.5 ? const Color(0xFFEAB24E) : const Color(0xFF62C98A)),
+        RRect.fromRectAndRadius(hpRect, const Radius.circular(4)),
+        Paint()..color = const Color(0xF01A1D25),
       );
-      for (var segment = 1; segment < 5; segment++) {
-        final x = 9 + 102 * segment / 5;
-        canvas.drawLine(Offset(x, 8), Offset(x, 17),
-            Paint()..color = const Color(0x88302C2A)..strokeWidth = 1.2);
+      if (hpRatio > 0) {
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(hpFill, const Radius.circular(3)),
+          Paint()
+            ..shader = LinearGradient(
+              colors: critical
+                  ? const [Color(0xFFFF6A55), Color(0xFFC91F35)]
+                  : (hpRatio <= 0.5
+                      ? const [Color(0xFFFFD166), Color(0xFFE07835)]
+                      : const [Color(0xFF8CE0A0), Color(0xFF2D9C68)]),
+            ).createShader(hpFill),
+        );
       }
-      canvas.drawRRect(RRect.fromRectAndRadius(hpRect, const Radius.circular(3)),
-          Paint()..style = PaintingStyle.stroke..strokeWidth = 1
-            ..color = critical ? const Color(0xFFFF8B78) : const Color(0xFFEAB24E));
-      _drawText(canvas, 'HP ${hp.ceil()}/${maxHp.ceil()}', const Offset(60, 23), 7.2,
-          color: critical ? const Color(0xFFFF8B78) : const Color(0xFFFFF6CC));
-      // Framed blue stamina bar
-      const barRect = Rect.fromLTWH(8, 29, 72, 6);
-      canvas.drawRect(barRect, Paint()..color = const Color(0xCC1E222B));
-      canvas.drawRect(
-        Rect.fromLTWH(9, 30, 70 * (st / maxSt).clamp(0.0, 1.0), 4),
-        Paint()..color = const Color(0xFF3A8FCB),
-      );
-      canvas.drawRect(
-        barRect,
+      for (var segment = 1; segment < 5; segment++) {
+        final x = 9 + 124 * segment / 5;
+        canvas.drawLine(
+          Offset(x, 8),
+          Offset(x, 21),
+          Paint()..color = const Color(0x88302C2A)..strokeWidth = 1.2,
+        );
+      }
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(hpRect, const Radius.circular(4)),
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1
+          ..strokeWidth = 1.1
+          ..color = critical ? const Color(0xFFFF8B78) : const Color(0xFFEAB24E),
+      );
+      _drawText(
+        canvas,
+        'HP ${hp.ceil()}/${maxHp.ceil()}',
+        const Offset(71, 27),
+        7.6,
+        color: critical ? const Color(0xFFFF8B78) : const Color(0xFFFFF6CC),
+      );
+      // Framed blue stamina bar
+      const barRect = Rect.fromLTWH(8, 34, 82, 6);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(barRect, const Radius.circular(2)),
+        Paint()..color = const Color(0xCC1E222B),
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(9, 35, 80 * (st / maxSt).clamp(0.0, 1.0), 4),
+          const Radius.circular(2),
+        ),
+        Paint()..color = const Color(0xFF3A8FCB),
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(barRect, const Radius.circular(2)),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.8
           ..color = const Color(0xFFC8C2B0),
       );
       // Coin counter
@@ -3199,6 +3279,57 @@ class RuinsGame extends FlameGame with KeyboardEvents {
           Offset(px + pw * prog, py + 2),
           3.2,
           Paint()..color = const Color(0xFF90E8E7),
+        );
+      }
+
+      Foe? activeBoss;
+      for (final foe in foes) {
+        if (foe.isBoss && foe.isAlive) {
+          activeBoss = foe;
+          break;
+        }
+      }
+      if (activeBoss != null) {
+        const bossBar = Rect.fromLTWH(158, 35, 164, 10);
+        final bossRatio =
+            (activeBoss.hp / activeBoss.maxHp).clamp(0.0, 1.0);
+        final bossEnraged = bossRatio <= 0.5;
+        _drawText(
+          canvas,
+          bossRatio <= 0.25
+              ? 'حارس الأطلال • ثائر'
+              : (bossEnraged ? 'حارس الأطلال • غاضب' : 'حارس الأطلال'),
+          const Offset(240, 30),
+          7.6,
+          color: bossEnraged
+              ? const Color(0xFFFF8B78)
+              : const Color(0xFFFFF0D0),
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(bossBar, const Radius.circular(3)),
+          Paint()..color = const Color(0xEE171820),
+        );
+        final bossFill = Rect.fromLTWH(
+          bossBar.left + 1,
+          bossBar.top + 1,
+          (bossBar.width - 2) * bossRatio,
+          bossBar.height - 2,
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(bossFill, const Radius.circular(2)),
+          Paint()
+            ..shader = LinearGradient(
+              colors: bossEnraged
+                  ? const [Color(0xFFFF795F), Color(0xFF9F142A)]
+                  : const [Color(0xFFEAB24E), Color(0xFFB63D32)],
+            ).createShader(bossFill),
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(bossBar, const Radius.circular(3)),
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 0.9
+            ..color = const Color(0xFFFFD58A),
         );
       }
 
@@ -3265,48 +3396,7 @@ class RuinsGame extends FlameGame with KeyboardEvents {
         );
       }
 
-      // Boss Health Bar
-      if (isBossLevel) {
-        final boss = foes.where((f) => f.isBoss).firstOrNull;
-        if (boss != null && boss.isAlive) {
-          final enraged = boss.hp <= boss.maxHp ~/ 2;
-          const bw = 186.0;
-          const bx = (virtualW - bw) / 2;
-          const by = 24.0;
-          canvas.drawRect(
-            const Rect.fromLTWH(bx, by, bw, 8),
-            Paint()..color = const Color(0xCC1E222B),
-          );
-          canvas.drawRect(
-            Rect.fromLTWH(
-              bx + 1,
-              by + 1,
-              (bw - 2) * (boss.hp / boss.maxHp).clamp(0.0, 1.0),
-              6,
-            ),
-            Paint()
-              ..color = enraged
-                  ? const Color(0xFFFF3B30)
-                  : const Color(0xFFE94641),
-          );
-          canvas.drawRect(
-            const Rect.fromLTWH(bx, by, bw, 8),
-            Paint()
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 1
-              ..color = enraged
-                  ? const Color(0xFFFFD54F)
-                  : const Color(0xFFEAB24E),
-          );
-          _drawText(
-            canvas,
-            enraged ? 'زعيم الجوبلن (غاضب!)' : 'زعيم الجوبلن',
-            const Offset(240, 38),
-            8.5,
-            color: const Color(0xFFFAD158),
-          );
-        }
-      }
+
     }
 
     canvas.restore();

@@ -247,7 +247,7 @@ class Foe extends Body {
         );
 
   static int _defaultHp(FoeKind kind) {
-    if (kind == FoeKind.boss) return 240;
+    if (kind == FoeKind.boss) return 300;
     if (kind == FoeKind.knight) return 100;
     if (kind == FoeKind.skeleton) return 55;
     if (kind == FoeKind.goblin) return 45;
@@ -270,6 +270,7 @@ class Foe extends Body {
   double perceptionTimer = 0;
   double alertTimer = 0;
   double lastKnownX = 0;
+  double lastKnownY = 0;
   bool canSeeHero = false;
   bool hitDealt = false;
   int bossPattern = 0;
@@ -292,8 +293,10 @@ class Projectile {
     this.vy = 0,
     this.fromHero = false,
     this.life = 2.6,
+    this.damage = 18,
   });
   double x, y, vx, vy, life;
+  final int damage;
   bool fromHero;
   Rect get rect =>
       Rect.fromCenter(center: Offset(x, y), width: 12, height: 4);
